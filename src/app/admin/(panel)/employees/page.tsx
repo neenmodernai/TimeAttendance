@@ -1,16 +1,18 @@
 // src/app/admin/(panel)/employees/page.tsx
+import Link from "next/link";
 import { db } from "@/lib/db";
 import { DEPTS } from "@/lib/types";
 import { addEmployee, resetPin, setEmail, toggleActive } from "../../actions";
 
 const box = "rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
-export default async function Employees({ searchParams }: { searchParams: { e?: string } }) {
+export default async function Employees({ searchParams }: { searchParams: { e?: string; ok?: string } }) {
   const { data } = await db().from("employees").select("id,name,dept,active,email").order("name");
   const list = (data ?? []).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "th"));
   return (
     <div className="space-y-6">
       {searchParams.e && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{searchParams.e}</p>}
+      {searchParams.ok && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{searchParams.ok}</p>}
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">เพิ่มพนักงาน</h2>
@@ -48,6 +50,7 @@ export default async function Employees({ searchParams }: { searchParams: { e?: 
                     <input type="hidden" name="id" value={e.id} /><input type="hidden" name="activate" value={e.active ? "0" : "1"} />
                     <button className="text-xs underline">{e.active ? "ปิดการใช้งาน" : "เปิดใช้งานอีกครั้ง"}</button>
                   </form>
+                  {!e.active && <Link href={`/admin/employees/delete?id=${e.id}`} className="mt-1 block text-xs text-red-600 underline">ลบถาวร…</Link>}
                 </td>
               </tr>
             ))}

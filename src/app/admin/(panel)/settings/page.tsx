@@ -1,6 +1,8 @@
 // src/app/admin/(panel)/settings/page.tsx
 import { db, getSettings } from "@/lib/db";
-import { saveSettings } from "../../actions";
+import { getRole } from "@/lib/session";
+import { NOTIFY } from "@/lib/notify";
+import { saveNotifications, saveSettings } from "../../actions";
 
 const box = "rounded-lg border border-slate-300 px-3 py-2 text-sm";
 const DAYS = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
@@ -30,13 +32,31 @@ export default async function Settings({ searchParams }: { searchParams: { e?: s
           </label>
         </section>
         <section className="space-y-2 border-t pt-4">
-          <h2 className="font-bold">อีเมลและการแจ้งเตือน</h2>
+          <h2 className="font-bold">อีเมล HR</h2>
           <label className="block">อีเมล HR (รับใบลา + สรุปคนไม่ลงเวลา; หลายอีเมลคั่นด้วย ,)
             <input name="hr_email" defaultValue={settings.hrEmail} placeholder="hr@example.com" className={`${box} mt-1 w-full`} />
           </label>
-          <label className="flex items-center gap-2"><input type="checkbox" name="remind_enabled" defaultChecked={settings.remindEnabled} />ส่งอีเมลเตือนคนที่ยังไม่ลงเวลา (เช้า ~09:30 / เย็น ~19:00)</label>
         </section>
         <button className="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white">บันทึกการตั้งค่า</button>
+      </form>
+      <form action={saveNotifications} className="space-y-3 rounded-2xl bg-white p-4 text-sm shadow-sm">
+        <h2 className="font-bold">การแจ้งเตือน</h2>
+        <p className="text-xs text-slate-400">ติ๊กออก = ไม่ส่งอีเมล/ไม่แสดงเตือนนั้นอีก (ข้อมูลยังบันทึกตามปกติ) · ใบลายังดูและอนุมัติได้ที่แท็บใบลาเสมอ</p>
+        {[...new Set(NOTIFY.map((n) => n.group))].map((g) => (
+          <fieldset key={g} className="space-y-1.5">
+            <legend className="mb-1 text-xs font-semibold text-slate-500">{g}</legend>
+            {NOTIFY.filter((n) => n.group === g).map((n) => {
+              const locked = "ownerOnly" in n && n.ownerOnly && getRole() !== "owner";
+              return (
+                <label key={n.key} className={`flex items-center gap-2 ${locked ? "text-slate-400" : ""}`}>
+                  <input type="checkbox" name={n.key} defaultChecked={settings.notify[n.key]} disabled={locked} className="h-4 w-4" />
+                  {n.label}{locked && <span className="text-[11px]">(เจ้าของเท่านั้น)</span>}
+                </label>
+              );
+            })}
+          </fieldset>
+        ))}
+        <button className="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white">บันทึกการแจ้งเตือน</button>
       </form>
       <section className="rounded-2xl bg-white p-4 text-sm shadow-sm">
         <h2 className="mb-1 font-bold">จุดลงเวลา</h2>

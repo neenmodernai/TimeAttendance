@@ -44,7 +44,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         db_ms: dbMs, appUrl: appUrl(), serverTime: new Date().toISOString(),
         counts: { employees, active: activeEmp, punches, pending_leaves: pending, active_without_email: noEmail },
-        settings: { lateFrom: s.lateFrom, workDays: s.workDays, holidays: s.holidays.length, remindEnabled: s.remindEnabled },
+        settings: { lateFrom: s.lateFrom, workDays: s.workDays, holidays: s.holidays.length, notify: s.notify },
         email: { gmail_configured: mailConfigured(), hr_email: s.hrEmail ? mask(s.hrEmail.split(/[,;\s]+/)[0]) : null },
         cron_secret_set: !!process.env.CRON_SECRET, last_reminders: log,
         owner: { email_set: !!process.env.OWNER_EMAIL, hr_password_differs: !!process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD !== process.env.OWNER_PASSWORD },

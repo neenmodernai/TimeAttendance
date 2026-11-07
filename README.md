@@ -4,7 +4,7 @@
 Replaces Google Form + Apps Script + Sheets. Staff UI at `/`, admin at `/admin`.
 
 ## 1. Supabase (once)
-1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`.
+1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`.
 2. Project Settings → API: copy the **Project URL** and the **service_role** key (server only!).
 
 ## 2. Local setup + import your old data
@@ -47,3 +47,7 @@ Expected: an error like `permission denied for table employees` (not rows, not e
 - Staff see their remaining balance on the home screen, on each leave-type button, and in history; a request past the limit is blocked (or flagged when "ลาเกินได้" is on). Pending requests count against the balance.
 - HR can change the type of a single request on the ใบลา tab (direct, no approval).
 - Changing types or limits as HR creates a request in `/admin/approvals`; the owner is emailed (`OWNER_EMAIL`) and approves there or from the email link. Owner changes apply immediately and are logged.
+
+## Notifications and deleting ex-employees (v3.3)
+- `/admin/settings` → การแจ้งเตือน: one switch per notification (leave email to HR, result email to staff, morning/evening reminders to staff, morning/evening lists to HR, in-app banner, owner approval email). HR and owner can change them; only the owner can switch off the owner email.
+- `/admin/employees`: switched-off employees get a "ลบถาวร…" link. The confirmation page shows what will be lost, offers a CSV of the person's full history, and requires typing their full name. Owner deletes immediately; HR's delete goes to the owner for approval. Deleting removes their punches, leave requests, personal leave limits and PIN.

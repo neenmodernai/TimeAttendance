@@ -10,7 +10,7 @@ type Punch = { kind: Kind; punched_at: string; work_date: string; gps_ok: boolea
 type Leave = { id: string; leave_type: LeaveType; start_date: string; days: number; reason: string; status: LeaveStatus };
 type Me = {
   employee: { id: string; name: string; dept: string | null; contact: string | null; email: string | null };
-  today: string; lateFrom: string; isWorkday: boolean; punches: Punch[]; leaves: Leave[];
+  today: string; lateFrom: string; isWorkday: boolean; showBanner: boolean; punches: Punch[]; leaves: Leave[];
   typeNames: Record<string, string>; quota: QuotaRow[];
 };
 const fd = (d: number | null) => (d === null ? "∞" : Number.isInteger(d) ? String(d) : d.toFixed(1));
@@ -156,7 +156,7 @@ function PunchTab({ me, reload }: { me: Me; reload: () => void }) {
   const firstIn = today.find((p) => p.kind === "check_in");
   const isLate = firstIn ? hhmm(firstIn.punched_at) >= me.lateFrom : false;
   const nowT = hhmm(new Date().toISOString());
-  const alert: { red: boolean; text: string } | null = !me.isWorkday ? null
+  const alert: { red: boolean; text: string } | null = !me.isWorkday || !me.showBanner ? null
     : today.length === 0 ? (nowT >= me.lateFrom
         ? { red: true, text: "⚠️ วันนี้คุณยังไม่ได้ลงเวลาเข้างาน — ถือว่าสายแล้ว กดปุ่มด้านล่างทันที (HR ได้รับรายชื่อผู้ที่ยังไม่ลงเวลา)" }
         : { red: false, text: `อย่าลืมลงเวลาเข้างานก่อน ${me.lateFrom} น.` })

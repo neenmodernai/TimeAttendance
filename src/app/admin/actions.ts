@@ -2,7 +2,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { db } from "@/lib/db";
+import { db, getSettings } from "@/lib/db";
 import { hashPin, validPin } from "@/lib/pin";
 import { clearSession, getRole, isAdmin, isOwner, roleForPassword, setSession } from "@/lib/session";
 import { decideChange as decideChangeLib, newTypeCode, submitChange } from "@/lib/changes";
@@ -10,6 +10,7 @@ import { applyDecision } from "@/lib/leave";
 import { bkkDate } from "@/lib/time";
 import { DEPTS } from "@/lib/types";
 import { getLeaveTypes, quotaFor } from "@/lib/quota";
+import { NOTIFY } from "@/lib/notify";
 
 const back = (path: string, msg: string, key: "e" | "ok" = "e") => redirect(`${path}?${key}=${encodeURIComponent(msg)}`);
 
@@ -98,7 +99,7 @@ export async function saveSettings(fd: FormData) {
   const holidays = String(fd.get("holidays") ?? "").split(/[\s,]+/).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   await db().from("settings").upsert([
     { key: "late_from", value: late }, { key: "work_days", value: days }, { key: "holidays", value: [...new Set(holidays)].sort() },
-    { key: "hr_email", value: String(fd.get("hr_email") ?? "").trim() }, { key: "remind_enabled", value: fd.get("remind_enabled") === "on" },
+    { key: "hr_email", value: String(fd.get("hr_email") ?? "").trim() },
   ]);
   revalidatePath("/admin", "layout");
   redirect("/admin/settings?ok=1");
@@ -174,4 +175,45 @@ export async function cancelChange(fd: FormData) {
   await db().from("change_requests").update({ status: "rejected", decided_at: new Date().toISOString(), decided_by: getRole(), owner_note: "ยกเลิกโดยผู้ส่ง" })
     .eq("id", String(fd.get("id"))).eq("status", "pending");
   revalidatePath("/admin", "layout");
+}
+
+/** Notification switches. HR and owner can change them; only the owner can switch off the owner's own alert. */
+export async function saveNotifications(fd: FormData) {
+  guard();
+  const owner = isOwner();
+  const sb = db();
+  const current = (await getSettings(sb)).notify;
+  const next = { ...current };
+  for (const n of NOTIFY) {
+    if ("ownerOnly" in n && n.ownerOnly && !owner) continue;
+    next[n.key] = fd.get(n.key) === "on";
+  }
+  await sb.from("settings").upsert({ key: "notifications", value: next });
+  revalidatePath("/admin", "layout");
+  back("/admin/settings", "บันทึกการแจ้งเตือนแล้ว", "ok");
+}
+
+/** Permanently delete a switched-off employee and all their records. HR -> owner approval, owner -> immediate. */
+export async function deleteEmployee(fd: FormData) {
+  guard();
+  const id = String(fd.get("id") ?? "");
+  const page = `/admin/employees/delete?id=${encodeURIComponent(id)}&`;
+  const sb = db();
+  const { data: emp } = await sb.from("employees").select("id,name,active,ended_on").eq("id", id).maybeSingle();
+  if (!emp) back("/admin/employees", "ไม่พบพนักงาน");
+  if (emp!.active) redirect(page + "e=" + encodeURIComponent("ต้องปิดการใช้งานก่อนจึงจะลบได้"));
+  const typed = String(fd.get("confirm_name") ?? "").replace(/\s+/g, " ").trim();
+  if (typed !== emp!.name) redirect(page + "e=" + encodeURIComponent("ชื่อที่พิมพ์ไม่ตรง — พิมพ์ชื่อ-นามสกุลให้ตรงทุกตัวอักษร"));
+  const { count: pending } = await sb.from("change_requests").select("id", { count: "exact", head: true })
+    .eq("status", "pending").eq("kind", "delete_employee").eq("payload->>employee_id", id);
+  if (pending) redirect(page + "e=" + encodeURIComponent("มีคำขอลบคนนี้รออนุมัติอยู่แล้ว"));
+  const [{ count: punches }, { count: leaves }] = await Promise.all([
+    sb.from("punches").select("id", { count: "exact", head: true }).eq("employee_id", id),
+    sb.from("leave_requests").select("id", { count: "exact", head: true }).eq("employee_id", id),
+  ]);
+  const r = await submitChange("delete_employee",
+    { employee_id: id, employee_name: emp!.name, punches: punches ?? 0, leaves: leaves ?? 0, ended_on: emp!.ended_on }, getRole()!, sb);
+  if (!r.ok) redirect(page + "e=" + encodeURIComponent("ลบไม่สำเร็จ: " + r.error));
+  revalidatePath("/admin", "layout");
+  back("/admin/employees", r.applied ? `ลบ ${emp!.name} ถาวรแล้ว` : `ส่งคำขอลบ ${emp!.name} ให้เจ้าของอนุมัติแล้ว`, "ok");
 }

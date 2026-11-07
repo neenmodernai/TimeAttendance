@@ -33,7 +33,7 @@ export async function getLeave(id: string, sb: SupabaseClient = db()): Promise<L
 /** Emails HR a request with Approve / Deny links. Returns whether an email went out. */
 export async function notifyHr(id: string, sb: SupabaseClient = db()): Promise<boolean> {
   const [l, s] = await Promise.all([getLeave(id, sb), getSettings(sb)]);
-  if (!l || !s.hrEmail) return false;
+  if (!l || !s.hrEmail || !s.notify.leave_to_hr) return false;
   const quota = await quotaLine(l, sb);
   const link = `${appUrl()}/hr/leave/${leaveToken(id)}`;
   const row = (k: string, v: string) => `<tr><td style="padding:4px 12px 4px 0;color:#64748b">${k}</td><td style="padding:4px 0">${esc(v)}</td></tr>`;
@@ -61,6 +61,7 @@ export async function applyDecision(id: string, decision: LeaveStatus, by: strin
     status: decision, decided_at: decision === "pending" ? null : new Date().toISOString(), decided_by: decision === "pending" ? null : by,
   }).eq("id", id);
   if (error || decision === "pending") return;
+  if (!(await getSettings(sb)).notify.leave_result_to_staff) return;
   const l = await getLeave(id, sb);
   const to = l?.email || l?.employees?.email;
   if (l && to) {

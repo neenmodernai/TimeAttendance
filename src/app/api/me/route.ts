@@ -26,6 +26,7 @@ export async function GET() {
   return NextResponse.json({
     employee: emp.data, today, lateFrom: settings.lateFrom,
     isWorkday: settings.workDays.includes(isoWeekday(today)) && !settings.holidays.includes(today),
+    showBanner: settings.notify.staff_banner,
     punches: punches.data ?? [], leaves: leaves.data ?? [],
     typeNames: Object.fromEntries(allTypes.map((t) => [t.code, t.name_th])), quota,
   });

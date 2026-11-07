@@ -1,5 +1,6 @@
 // src/lib/db.ts
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { readNotify } from "./notify";
 
 let client: SupabaseClient | null = null;
 /** Server-only Supabase client (service role). RLS blocks every other key. */
@@ -21,6 +22,6 @@ export async function getSettings(sb: SupabaseClient = db()) {
     workDays: (m.work_days as number[]) ?? [1, 2, 3, 4, 5],
     holidays: (m.holidays as string[]) ?? [],
     hrEmail: ((m.hr_email as string) || process.env.HR_EMAIL || "").trim(),
-    remindEnabled: (m.remind_enabled as boolean) ?? true,
+    notify: readNotify(m.notifications, m.remind_enabled),
   };
 }
