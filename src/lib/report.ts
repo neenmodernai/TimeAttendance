@@ -130,7 +130,7 @@ export function monthlyReport(ym: string, sb: SupabaseClient = db()) {
 }
 
 export type BoardRow = {
-  id: string; name: string; dept: string | null; email: string | null;
+  id: string; name: string; dept: string | null; email: string | null; contact: string | null;
   state: "in" | "late" | "out" | "leave" | "none"; first_in: string | null; last_out: string | null;
 };
 
@@ -138,7 +138,7 @@ export async function todayBoard(sb: SupabaseClient = db()): Promise<BoardRow[]>
   const today = bkkDate();
   const settings = await getSettings(sb);
   const [emps, ps, lv] = await Promise.all([
-    sb.from("employees").select("id,name,dept,email").eq("active", true).then((r) => r.data ?? []),
+    sb.from("employees").select("id,name,dept,email,contact").eq("active", true).then((r) => r.data ?? []),
     sb.from("punches").select("employee_id,kind,punched_at").eq("work_date", today).order("punched_at").then((r) => r.data ?? []),
     sb.from("leave_requests").select("employee_id,start_date,days").eq("status", "approved")
       .lte("start_date", today).gte("start_date", addDays(today, -30)).then((r) => r.data ?? []),
@@ -158,6 +158,6 @@ export async function todayBoard(sb: SupabaseClient = db()): Promise<BoardRow[]>
     const fout = [...mine].reverse().find((p) => p.kind === "check_out");
     const state: BoardRow["state"] = fout ? "out" : fin ? (bkkTime(fin.punched_at) >= settings.lateFrom ? "late" : "in")
       : onLeave.has(e.id) ? "leave" : "none";
-    return { id: e.id, name: e.name, dept: e.dept, email: e.email, state, first_in: fin?.punched_at ?? null, last_out: fout?.punched_at ?? null };
+    return { id: e.id, name: e.name, dept: e.dept, email: e.email, contact: e.contact, state, first_in: fin?.punched_at ?? null, last_out: fout?.punched_at ?? null };
   }).sort((a, b) => a.name.localeCompare(b.name, "th"));
 }

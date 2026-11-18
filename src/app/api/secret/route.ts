@@ -4,6 +4,7 @@ import { db, getSettings } from "@/lib/db";
 import { appUrl, mailConfigured, sendMail, wrap } from "@/lib/mail";
 import { hashPin, validPin } from "@/lib/pin";
 import { runReminders } from "@/lib/reminders";
+import { maybeSendOwnerSummary } from "@/lib/summary";
 import { getRole, isOwner, roleForPassword, setSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
       if (!mailConfigured()) return NextResponse.json({ sent: false, reason: "GMAIL_USER / GMAIL_APP_PASSWORD ยังไม่ได้ตั้งค่า" });
       if (!s.hrEmail) return NextResponse.json({ sent: false, reason: "ยังไม่ได้ตั้งอีเมล HR (หน้าพนักงาน > ตั้งค่า)" });
       return NextResponse.json({ sent: await sendMail(s.hrEmail, "ทดสอบอีเมลจากระบบลงเวลา", wrap("<p>อีเมลทดสอบ ✅ ระบบส่งอีเมลทำงานปกติ</p>")) });
+    }
+    case "owner_summary": {
+      return NextResponse.json(await maybeSendOwnerSummary({ force: b.mode === "send", dry: b.mode !== "send" }));
     }
     case "reminders": {
       const kind = b.kind === "evening" ? "evening" : "morning";

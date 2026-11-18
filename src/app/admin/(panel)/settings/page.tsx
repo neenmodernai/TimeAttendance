@@ -42,6 +42,11 @@ export default async function Settings({ searchParams }: { searchParams: { e?: s
       <form action={saveNotifications} className="space-y-3 rounded-2xl bg-white p-4 text-sm shadow-sm">
         <h2 className="font-bold">การแจ้งเตือน</h2>
         <p className="text-xs text-slate-400">ติ๊กออก = ไม่ส่งอีเมล/ไม่แสดงเตือนนั้นอีก (ข้อมูลยังบันทึกตามปกติ) · ใบลายังดูและอนุมัติได้ที่แท็บใบลาเสมอ</p>
+        <fieldset className="space-y-1.5 rounded-xl bg-slate-50 p-3">
+          <legend className="mb-1 text-xs font-semibold text-slate-500">อีเมลที่ปกติส่งถึงพนักงาน (ผลการลา, เตือนลงเวลา)</legend>
+          <label className="flex items-center gap-2"><input type="radio" name="staff_mail_to" value="hr" defaultChecked={settings.staffMailTo === "hr"} />ส่งให้ HR แทน (พนักงานไม่ได้รับอีเมล)</label>
+          <label className="flex items-center gap-2"><input type="radio" name="staff_mail_to" value="staff" defaultChecked={settings.staffMailTo === "staff"} />ส่งถึงพนักงานแต่ละคน (ต้องมีอีเมลในหน้าพนักงาน)</label>
+        </fieldset>
         {[...new Set(NOTIFY.map((n) => n.group))].map((g) => (
           <fieldset key={g} className="space-y-1.5">
             <legend className="mb-1 text-xs font-semibold text-slate-500">{g}</legend>

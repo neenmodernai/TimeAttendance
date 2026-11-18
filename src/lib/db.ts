@@ -23,5 +23,7 @@ export async function getSettings(sb: SupabaseClient = db()) {
     holidays: (m.holidays as string[]) ?? [],
     hrEmail: ((m.hr_email as string) || process.env.HR_EMAIL || "").trim(),
     notify: readNotify(m.notifications, m.remind_enabled),
+    /** "hr" (default for now): emails meant for staff go to HR instead. "staff": to each employee's own email. */
+    staffMailTo: (m.staff_mail_to === "staff" ? "staff" : "hr") as "staff" | "hr",
   };
 }

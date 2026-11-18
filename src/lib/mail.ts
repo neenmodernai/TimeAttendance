@@ -26,5 +26,12 @@ export async function sendMail(to: string | string[], subject: string, html: str
 
 export const btn = (href: string, label: string, color: string) =>
   `<a href="${esc(href)}" style="display:inline-block;padding:12px 22px;margin:4px 6px 4px 0;background:${color};color:#fff;border-radius:8px;text-decoration:none;font-weight:600">${esc(label)}</a>`;
+/** Two-column detail table. Rows with an empty value are skipped. Values are escaped unless marked raw. */
+export const details = (rows: [string, string | number | null | undefined, "raw"?][]) =>
+  `<table style="font-size:15px;margin:8px 0 14px;border-collapse:collapse">${rows
+    .filter(([, v]) => v !== null && v !== undefined && v !== "")
+    .map(([k, v, raw]) => `<tr><td style="padding:5px 14px 5px 0;color:#64748b;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:5px 0">${raw ? v : esc(v)}</td></tr>`)
+    .join("")}</table>`;
+export const footer = (note: string) => `<p style="font-size:12px;color:#94a3b8;margin-top:18px">${note}</p>`;
 export const wrap = (inner: string) =>
   `<div style="font-family:'Noto Sans Thai',Tahoma,sans-serif;max-width:560px;margin:auto;padding:16px;color:#1e293b">${inner}</div>`;

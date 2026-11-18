@@ -2,13 +2,14 @@
 // Every notification the app sends, each with its own on/off switch (settings key "notifications").
 export const NOTIFY = [
   { key: "leave_to_hr", label: "ใบลาใหม่ → อีเมลถึง HR (มีปุ่มอนุมัติ)", group: "ใบลา" },
-  { key: "leave_result_to_staff", label: "ผลการอนุมัติลา → อีเมลถึงพนักงาน", group: "ใบลา" },
-  { key: "morning_staff", label: "เช้า ~09:30: เตือนพนักงานที่ยังไม่ลงเวลาเข้า", group: "เตือนลงเวลา" },
+  { key: "leave_result_to_staff", label: "ผลการอนุมัติลา → อีเมล (ถึงพนักงาน หรือ HR ตามที่ตั้งด้านบน)", group: "ใบลา" },
+  { key: "morning_staff", label: "เช้า ~09:30: เตือนพนักงานที่ยังไม่ลงเวลาเข้า (ถ้าส่งให้ HR แทน = รวมในรายชื่อถึง HR)", group: "เตือนลงเวลา" },
   { key: "morning_hr", label: "เช้า ~09:30: สรุปรายชื่อคนไม่ลงเวลาเข้า → HR", group: "เตือนลงเวลา" },
-  { key: "evening_staff", label: "เย็น ~19:00: เตือนพนักงานที่ยังไม่ลงเวลาออก", group: "เตือนลงเวลา" },
+  { key: "evening_staff", label: "เย็น ~19:00: เตือนพนักงานที่ยังไม่ลงเวลาออก (ถ้าส่งให้ HR แทน = รวมในรายชื่อถึง HR)", group: "เตือนลงเวลา" },
   { key: "evening_hr", label: "เย็น ~19:00: สรุปรายชื่อคนไม่ลงเวลาออก → HR", group: "เตือนลงเวลา" },
   { key: "staff_banner", label: "แถบเตือนในแอปพนักงาน (ยังไม่ลงเวลา / อย่าลืมออกงาน)", group: "ในแอป" },
-  { key: "change_to_owner", label: "คำขอเปลี่ยนแปลงจาก HR → อีเมลถึงเจ้าของ", group: "เจ้าของ", ownerOnly: true },
+  { key: "owner_summary", label: "สรุปครึ่งเดือน (วันที่ 1 และ 16) → อีเมลถึงเจ้าของ", group: "เจ้าของ", ownerOnly: true },
+  { key: "change_to_owner", label: "คำขอเปลี่ยนแปลงจาก HR → อีเมลถึงเจ้าของทันที (ถ้าปิด จะรวมไว้ในสรุปครึ่งเดือน)", group: "เจ้าของ", ownerOnly: true },
 ] as const;
 
 export type NotifyKey = (typeof NOTIFY)[number]["key"];

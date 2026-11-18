@@ -77,7 +77,7 @@ export async function submitChange(kind: ChangeKind, payload: Payload, role: Rol
   const to = process.env.OWNER_EMAIL;
   if (to && (await getSettings(sb)).notify.change_to_owner) {
     const link = `${appUrl()}/owner/change/${changeToken(data.id)}`;
-    await sendMail(to, kind === "delete_employee" ? `[รออนุมัติ] HR ขอลบข้อมูลพนักงานถาวร` : `[รออนุมัติ] HR ขอเปลี่ยนนโยบายการลา`, wrap(`
+    await sendMail(to, `[รออนุมัติ] ${summary.length > 90 ? summary.slice(0, 88) + "…" : summary}`, wrap(`
       <h2 style="margin:0 0 8px">HR ขอเปลี่ยนแปลง รอคุณอนุมัติ</h2>
       <p style="font-size:15px">${esc(summary)}</p>
       ${btn(`${link}?d=approved`, "✓ อนุมัติ", "#16a34a")}${btn(`${link}?d=rejected`, "✗ ไม่อนุมัติ", "#dc2626")}

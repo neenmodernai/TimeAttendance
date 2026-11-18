@@ -32,7 +32,7 @@ export async function decideLeave(fd: FormData) {
   guard();
   const decision = fd.get("decision");
   if (decision !== "approved" && decision !== "denied" && decision !== "pending") return;
-  await applyDecision(String(fd.get("id")), decision, "admin");
+  await applyDecision(String(fd.get("id")), decision, getRole() ?? "hr");
   revalidatePath("/admin", "layout");
 }
 
@@ -188,7 +188,10 @@ export async function saveNotifications(fd: FormData) {
     if ("ownerOnly" in n && n.ownerOnly && !owner) continue;
     next[n.key] = fd.get(n.key) === "on";
   }
-  await sb.from("settings").upsert({ key: "notifications", value: next });
+  await sb.from("settings").upsert([
+    { key: "notifications", value: next },
+    { key: "staff_mail_to", value: fd.get("staff_mail_to") === "staff" ? "staff" : "hr" },
+  ]);
   revalidatePath("/admin", "layout");
   back("/admin/settings", "บันทึกการแจ้งเตือนแล้ว", "ok");
 }

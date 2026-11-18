@@ -1,6 +1,7 @@
 // src/app/api/cron/remind/route.ts
 import { NextResponse } from "next/server";
 import { runReminders } from "@/lib/reminders";
+import { maybeSendOwnerSummary } from "@/lib/summary";
 
 export const dynamic = "force-dynamic";
 
@@ -11,5 +12,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const kind = new URL(req.url).searchParams.get("kind") === "evening" ? "evening" : "morning";
-  return NextResponse.json(await runReminders(kind));
+  const reminders = await runReminders(kind);
+  // The morning run also sends the owner's half-month summary when a new one is due (1st / 16th).
+  const ownerSummary = kind === "morning" ? await maybeSendOwnerSummary().catch((e) => ({ error: String(e) })) : undefined;
+  return NextResponse.json({ ...reminders, ownerSummary });
 }

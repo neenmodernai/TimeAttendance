@@ -1,15 +1,19 @@
 // src/lib/reminders.ts
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { db, getSettings } from "./db";
-import { appUrl, btn, esc, sendMail, wrap } from "./mail";
-import { todayBoard } from "./report";
-import { bkkDate, isoWeekday, thDate } from "./time";
+import { appUrl, btn, esc, footer, sendMail, wrap } from "./mail";
+import { BoardRow, todayBoard } from "./report";
+import { bkkDate, bkkTime, isoWeekday, thDate } from "./time";
 
 export type ReminderKind = "morning" | "evening";
 
+const th = (s: string) => `<th style="text-align:left;padding:6px 10px 6px 0;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0">${s}</th>`;
+const td = (s: string) => `<td style="padding:6px 10px 6px 0;border-bottom:1px solid #f1f5f9">${s}</td>`;
+
 /**
- * morning: active staff with no punch today (and not on approved leave) -> reminded + listed to HR
- * evening: checked in but never checked out -> reminded + listed to HR
+ * morning: active staff with no punch today (and not on approved leave)
+ * evening: checked in but never checked out
+ * Staff reminders go to each person only when staffMailTo = "staff"; HR always gets the full list (when enabled).
  * dry = true only reports who WOULD be contacted.
  */
 export async function runReminders(kind: ReminderKind, opts: { dry?: boolean; force?: boolean; sb?: SupabaseClient } = {}) {
@@ -20,32 +24,59 @@ export async function runReminders(kind: ReminderKind, opts: { dry?: boolean; fo
   if (!opts.force) {
     if (!s.workDays.includes(isoWeekday(today)) || s.holidays.includes(today)) return { ...base, skipped: "not a work day" };
   }
-  const toStaff = s.notify[kind === "morning" ? "morning_staff" : "evening_staff"];
-  const toHr = s.notify[kind === "morning" ? "morning_hr" : "evening_hr"];
+  const staffOn = s.notify[kind === "morning" ? "morning_staff" : "evening_staff"];
+  // While staff mail is redirected to HR, a "staff" reminder means "include them in HR's list".
+  const toStaff = staffOn && s.staffMailTo === "staff";
+  const toHr = s.notify[kind === "morning" ? "morning_hr" : "evening_hr"] || (staffOn && s.staffMailTo === "hr");
   if (!opts.force && !toStaff && !toHr) return { ...base, skipped: `${kind} reminders switched off in settings` };
   const board = await todayBoard(sb);
   const targets = board.filter((r) => (kind === "morning" ? r.state === "none" : r.state === "in" || r.state === "late"));
   const list = targets.map((t) => ({ name: t.name, email: t.email }));
-  if (opts.dry) return { ...base, dry: true, targets: list };
+  if (opts.dry) return { ...base, dry: true, sendsTo: { staff: toStaff, hr: toHr }, targets: list };
 
   const text = kind === "morning"
-    ? { subj: "⏰ คุณยังไม่ได้ลงเวลาเข้างานวันนี้", body: `ระบบยังไม่พบการลงเวลาเข้างานของคุณวันนี้ (เข้างานตั้งแต่ ${s.lateFrom} ถือว่าสาย) กรุณาลงเวลาทันที หากลาให้แจ้งลาในระบบ`, label: "ลงเวลาเข้างาน" }
-    : { subj: "⏰ อย่าลืมลงเวลาออกงาน", body: "ระบบพบว่าคุณลงเวลาเข้างานแล้วแต่ยังไม่ได้ลงเวลาออกงานวันนี้ กรุณาลงเวลาออกงาน", label: "ลงเวลาออกงาน" };
+    ? { subj: `⏰ ยังไม่ได้ลงเวลาเข้างาน · ${thDate(today)}`, body: `ระบบยังไม่พบการลงเวลาเข้างานของคุณวันนี้ (${thDate(today)}) — เข้างานตั้งแต่ ${s.lateFrom} น. ถือว่าสาย กรุณาลงเวลาทันที หากลาให้แจ้งลาในระบบ`, label: "ลงเวลาเข้างาน" }
+    : { subj: `⏰ ยังไม่ได้ลงเวลาออกงาน · ${thDate(today)}`, body: `คุณลงเวลาเข้างานวันนี้ (${thDate(today)}) แล้ว แต่ยังไม่ได้ลงเวลาออกงาน`, label: "ลงเวลาออกงาน" };
   let emailed = 0;
-  for (const t of targets) {
-    if (!t.email || (!toStaff && !opts.force)) continue;
-    const { error } = await sb.from("notification_log").insert({ kind, employee_id: t.id, for_date: today });
-    if (error) continue; // already sent today (unique violation)
-    const ok = await sendMail(t.email, text.subj, wrap(`<h2 style="margin:0 0 8px">${esc(t.name)}</h2><p>${esc(text.body)}</p>${btn(appUrl(), text.label, "#4f46e5")}
-      ${toHr ? `<p style="font-size:12px;color:#94a3b8">รายชื่อผู้ที่ไม่ได้ลงเวลาถูกส่งให้ HR ทุกวัน</p>` : ""}`));
-    if (ok) emailed++;
+  if (toStaff || opts.force) {
+    for (const t of targets) {
+      if (!t.email || s.staffMailTo !== "staff") continue;
+      const { error } = await sb.from("notification_log").insert({ kind, employee_id: t.id, for_date: today });
+      if (error) continue; // already sent today (unique violation)
+      const extra = kind === "evening" && t.first_in ? `<p>เวลาเข้างาน: <b>${bkkTime(t.first_in)} น.</b></p>` : "";
+      const ok = await sendMail(t.email, text.subj, wrap(`<h2 style="margin:0 0 8px">${esc(t.name)}</h2><p>${esc(text.body)}</p>${extra}${btn(appUrl(), text.label, "#4f46e5")}
+        ${toHr ? footer("รายชื่อผู้ที่ไม่ได้ลงเวลาถูกส่งให้ HR ทุกวัน") : ""}`));
+      if (ok) emailed++;
+    }
   }
+
   let digest = false;
   if (targets.length && s.hrEmail && (toHr || opts.force)) {
-    const li = targets.map((t) => `<li>${esc(t.name)}${t.dept ? ` (${esc(t.dept)})` : ""}${t.email ? "" : " <i style='color:#94a3b8'>— ไม่มีอีเมลในระบบ</i>"}</li>`).join("");
-    digest = await sendMail(s.hrEmail, `[${kind === "morning" ? "ไม่ลงเวลาเข้า" : "ไม่ลงเวลาออก"}] ${targets.length} คน · ${thDate(today)}`,
-      wrap(`<h2 style="margin:0 0 8px">${kind === "morning" ? "ยังไม่ลงเวลาเข้างาน" : "ลงเวลาเข้าแล้วแต่ยังไม่ออกงาน"} (${targets.length} คน)</h2><ul>${li}</ul>
-        ${btn(appUrl() + "/admin", "เปิดหน้า HR", "#4f46e5")}`));
+    digest = await sendMail(s.hrEmail, hrSubject(kind, targets.length, today), hrDigest(kind, targets, board, today, s.lateFrom));
   }
   return { ...base, targets: list, emailed, digest };
+}
+
+const hrSubject = (kind: ReminderKind, n: number, today: string) =>
+  `[${kind === "morning" ? "ยังไม่ลงเวลาเข้า" : "ยังไม่ลงเวลาออก"}] ${n} คน · ${thDate(today)}`;
+
+/** HR list: who, department, phone/Line to follow up, and (evening) when they checked in. */
+export function hrDigest(kind: ReminderKind, targets: BoardRow[], board: BoardRow[], today: string, lateFrom: string) {
+  const count = (st: BoardRow["state"]) => board.filter((b) => b.state === st).length;
+  const present = count("in") + count("late") + count("out");
+  const onLeave = board.filter((b) => b.state === "leave");
+  const rows = targets.map((t) => `<tr>${td(`<b>${esc(t.name)}</b>`)}${td(esc(t.dept ?? "-"))}${td(esc(t.contact ?? "-"))}${
+    kind === "evening" ? td(t.first_in ? `${bkkTime(t.first_in)} น.${t.state === "late" ? " (สาย)" : ""}` : "-") : ""}</tr>`).join("");
+  const head = kind === "morning"
+    ? `ยังไม่ลงเวลาเข้างาน ${targets.length} คน`
+    : `ลงเวลาเข้าแล้ว แต่ยังไม่ลงเวลาออก ${targets.length} คน`;
+  return wrap(`
+    <h2 style="margin:0 0 4px">${head}</h2>
+    <p style="margin:0 0 10px;color:#64748b">${thDate(today)} · มาทำงาน ${present}/${board.length} คน · ลา ${onLeave.length} คน${kind === "morning" ? ` · เข้างานตั้งแต่ ${lateFrom} น. ถือว่าสาย` : ""}</p>
+    <table style="font-size:14px;border-collapse:collapse;width:100%">
+      <tr>${th("ชื่อ")}${th("แผนก")}${th("โทร / Line")}${kind === "evening" ? th("เข้างาน") : ""}</tr>${rows}
+    </table>
+    ${onLeave.length ? `<p style="margin-top:12px;color:#64748b">ลาวันนี้ (อนุมัติแล้ว): ${onLeave.map((b) => esc(b.name)).join(", ")}</p>` : ""}
+    ${btn(appUrl() + "/admin", "เปิดหน้า HR", "#4f46e5")}
+    ${footer("ไม่รวมคนที่ลาอนุมัติแล้ว และวันหยุดที่ตั้งไว้ · เปิด/ปิดได้ที่ ตั้งค่า > การแจ้งเตือน")}`);
 }

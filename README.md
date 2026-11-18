@@ -4,7 +4,7 @@
 Replaces Google Form + Apps Script + Sheets. Staff UI at `/`, admin at `/admin`.
 
 ## 1. Supabase (once)
-1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`.
+1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`, then `005_owner_summary.sql`.
 2. Project Settings → API: copy the **Project URL** and the **service_role** key (server only!).
 
 ## 2. Local setup + import your old data
@@ -51,3 +51,9 @@ Expected: an error like `permission denied for table employees` (not rows, not e
 ## Notifications and deleting ex-employees (v3.3)
 - `/admin/settings` → การแจ้งเตือน: one switch per notification (leave email to HR, result email to staff, morning/evening reminders to staff, morning/evening lists to HR, in-app banner, owner approval email). HR and owner can change them; only the owner can switch off the owner email.
 - `/admin/employees`: switched-off employees get a "ลบถาวร…" link. The confirmation page shows what will be lost, offers a CSV of the person's full history, and requires typing their full name. Owner deletes immediately; HR's delete goes to the owner for approval. Deleting removes their punches, leave requests, personal leave limits and PIN.
+
+## Who gets which email (v3.4)
+- `/admin/settings` → การแจ้งเตือน → "อีเมลที่ปกติส่งถึงพนักงาน": **ส่งให้ HR แทน** (current) or to each employee.
+- HR gets: new leave requests (with approve buttons), every leave result, and the morning/evening "who hasn't punched" lists with phone/Line numbers.
+- Owner (`OWNER_EMAIL`) gets only the half-month summary on the 1st and 16th (sent by the morning cron, once per period): on-time %, late, no-record days, leave, who needs attention, pending leave backlog, and HR change requests with approve links. Instant owner emails for HR changes can be switched back on (owner only).
+- Developer menu: "เช็คสรุปครึ่งเดือน" (dry run) and "ส่งสรุปครึ่งเดือนตอนนี้".

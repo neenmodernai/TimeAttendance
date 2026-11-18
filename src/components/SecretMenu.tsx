@@ -124,6 +124,8 @@ export function SecretMenu() {
                 <button disabled={busy} className={btn} onClick={() => run({ action: "test_mail" })}>ส่งอีเมลทดสอบถึง HR</button>
                 <button disabled={busy} className={btn} onClick={() => run({ action: "reminders", kind: "morning", mode: "dry" })}>ดูคนที่ยังไม่เข้างาน</button>
                 <button disabled={busy} className={btn} onClick={() => run({ action: "reminders", kind: "evening", mode: "dry" })}>ดูคนที่ยังไม่ออกงาน</button>
+                <button disabled={busy} className={btn} onClick={() => run({ action: "owner_summary", mode: "dry" })}>เช็คสรุปครึ่งเดือน</button>
+                <button disabled={busy} className={btn} onClick={() => confirm("ส่งสรุปครึ่งเดือนล่าสุดถึงอีเมลเจ้าของตอนนี้?") && run({ action: "owner_summary", mode: "send" })}>ส่งสรุปครึ่งเดือนตอนนี้</button>
                 <button disabled={busy} className={`${btn} !bg-red-600`} onClick={() => confirm("ส่งอีเมลเตือนเช้าให้ทุกคนที่ยังไม่ลงเวลาตอนนี้?") && run({ action: "reminders", kind: "morning", mode: "send" })}>ส่งเตือนเช้าเดี๋ยวนี้</button>
               </div>
               {out && <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-slate-900 p-3 text-[10px] text-green-300">{out}</pre>}
