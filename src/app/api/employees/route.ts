@@ -8,5 +8,6 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const { data } = await db().from("employees").select("id,name").eq("active", true);
   const list = (data ?? []).sort((a, b) => a.name.localeCompare(b.name, "th"));
-  return NextResponse.json({ employees: list });
+  // never cached by the browser or Vercel, so newly added staff appear immediately
+  return NextResponse.json({ employees: list }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }

@@ -76,7 +76,16 @@ function Login({ onDone }: { onDone: () => void }) {
   const [id, setId] = useState(""); const [pin, setPin] = useState("");
   const [remember, setRemember] = useState(true);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
-  useEffect(() => { fetch("/api/employees").then((r) => r.json()).then((j) => setList(j.employees ?? [])); }, []);
+  // Load the name list now, and again whenever the page comes back into view (tab switch, phone unlock,
+  // back/forward cache), so someone HR just added shows up without closing the browser.
+  useEffect(() => {
+    const load = () => fetch("/api/employees", { cache: "no-store" }).then((r) => r.json()).then((j) => setList(j.employees ?? [])).catch(() => {});
+    load();
+    const onShow = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("pageshow", onShow);
+    return () => { document.removeEventListener("visibilitychange", onShow); window.removeEventListener("pageshow", onShow); };
+  }, []);
 
   async function submit() {
     setBusy(true); setErr("");
