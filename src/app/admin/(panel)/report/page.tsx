@@ -92,7 +92,7 @@ export default async function Person({ searchParams }: { searchParams: { ym?: st
               {quota.map((q) => (
                 <tr key={q.code}>
                   <td className="py-1.5">{q.name_th}</td>
-                  <td>{fmtDays(q.limit)}{q.custom && <span className="ml-1 text-[10px] text-indigo-600">(เฉพาะคน)</span>}</td>
+                  <td>{fmtDays(q.limit)}{q.custom && <span className="ml-1 text-[10px] text-indigo-600">(เฉพาะคน)</span>}{q.source === "tier" && <span className="ml-1 text-[10px] text-emerald-600">(อายุงาน {q.serviceYears} ปี)</span>}</td>
                   <td>{fmtDays(q.used)}</td><td>{fmtDays(q.pending)}</td>
                   <td className={q.remaining === 0 ? "font-bold text-orange-600" : ""}>{fmtDays(q.remaining)}</td>
                 </tr>

@@ -4,7 +4,7 @@ import { randomBytes } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { db, getSettings } from "./db";
 import { appUrl, btn, esc, sendMail, wrap } from "./mail";
-import { fmtDays, LeaveTypeRow } from "./quota";
+import { fmtDays, LeaveTypeRow, tiersText } from "./quota";
 import { makeToken, readToken, Role } from "./session";
 
 export type LeaveTypePayload = Omit<LeaveTypeRow, never> & { before?: LeaveTypeRow | null };
@@ -25,10 +25,12 @@ export const newTypeCode = () => "t_" + randomBytes(4).toString("hex"); // e.g. 
 const yesno = (b: boolean) => (b ? "ใช่" : "ไม่");
 export function describeLeaveType(p: LeaveTypePayload): string {
   const b = p.before;
-  if (!b) return `เพิ่มประเภทการลา “${p.name_th}” สิทธิ์ ${fmtDays(p.annual_days)} วัน/ปี${p.allow_over ? " (ลาเกินได้)" : ""}`;
+  if (!b) return `เพิ่มประเภทการลา “${p.name_th}” สิทธิ์ ${fmtDays(p.annual_days)} วัน/ปี${p.tiers?.length ? ` (ตามอายุงาน ${tiersText(p.tiers)})` : ""}${p.allow_over ? " (ลาเกินได้)" : ""}`;
   const d: string[] = [];
   if (b.name_th !== p.name_th) d.push(`ชื่อ “${b.name_th}” → “${p.name_th}”`);
   if (b.annual_days !== p.annual_days) d.push(`สิทธิ์ ${fmtDays(b.annual_days)} → ${fmtDays(p.annual_days)} วัน/ปี`);
+  if (tiersText(b.tiers ?? null) !== tiersText(p.tiers ?? null))
+    d.push(`สิทธิ์ตามอายุงาน ${tiersText(b.tiers ?? null) || "ไม่มี"} → ${tiersText(p.tiers ?? null) || "ไม่มี"}`);
   if (b.allow_over !== p.allow_over) d.push(`ลาเกินสิทธิ์ได้: ${yesno(b.allow_over)} → ${yesno(p.allow_over)}`);
   if (b.active !== p.active) d.push(p.active ? "เปิดใช้งาน" : "ปิดใช้งาน");
   if (b.sort !== p.sort) d.push(`ลำดับ ${b.sort} → ${p.sort}`);

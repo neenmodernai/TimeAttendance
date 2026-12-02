@@ -31,6 +31,7 @@ function QuotaChips({ quota, year }: { quota: QuotaRow[]; year: string }) {
                 {q.limit === null ? "ไม่จำกัด" : <>{fd(q.remaining)}<span className="text-xs font-normal text-slate-400">/{fd(q.limit)}</span></>}
               </p>
               <p className="text-[10px] text-slate-400">ใช้ {fd(q.used)}{q.pending ? ` · รอ ${fd(q.pending)}` : ""}</p>
+              {q.source === "tier" && <p className="text-[10px] text-emerald-600">ตามอายุงาน {q.serviceYears} ปี</p>}
             </div>
           );
         })}

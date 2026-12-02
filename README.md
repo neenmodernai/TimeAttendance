@@ -4,7 +4,7 @@
 Replaces Google Form + Apps Script + Sheets. Staff UI at `/`, admin at `/admin`.
 
 ## 1. Supabase (once)
-1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`, then `005_owner_summary.sql`.
+1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`, then `005_owner_summary.sql`, then `006_leave_tiers.sql`.
 2. Project Settings → API: copy the **Project URL** and the **service_role** key (server only!).
 
 ## 2. Local setup + import your old data
@@ -57,3 +57,10 @@ Expected: an error like `permission denied for table employees` (not rows, not e
 - HR gets: new leave requests (with approve buttons), every leave result, and the morning/evening "who hasn't punched" lists with phone/Line numbers.
 - Owner (`OWNER_EMAIL`) gets only the half-month summary on the 1st and 16th (sent by the morning cron, once per period): on-time %, late, no-record days, leave, who needs attention, pending leave backlog, and HR change requests with approve links. Instant owner emails for HR changes can be switched back on (owner only).
 - Developer menu: "เช็คสรุปครึ่งเดือน" (dry run) and "ส่งสรุปครึ่งเดือนตอนนี้".
+
+## Leave by years of service (v3.5)
+- `/admin/leave-types` → each type → "สิทธิ์ตามอายุงาน": rows of "ทำงานครบ N ปี → X วัน/ปี" (e.g. 0→6, 1→7, 3→8, 5→10).
+- Years of service = full years completed on 1 January of that leave year, from the hire date (วันเริ่มงาน), so the entitlement stays the same all year.
+- Priority: per-person limit > seniority tier > the type's plain "วัน/ปี" (also used for anyone with no hire date or below the first tier).
+- `/admin/employees`: hire date is editable (and can be set when adding someone). Imported hire dates are only the first punch in the old system — correct them.
+- Tier changes go through owner approval like other leave-policy changes.

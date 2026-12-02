@@ -2,12 +2,22 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { DEPTS } from "@/lib/types";
-import { addEmployee, resetPin, setEmail, toggleActive } from "../../actions";
+import { addEmployee, resetPin, setEmail, setStartDate, toggleActive } from "../../actions";
+import { bkkDate } from "@/lib/time";
 
 const box = "rounded-lg border border-slate-300 px-3 py-2 text-sm";
 
+/** "3 ปี 2 เดือน" from hire date to today */
+function tenure(start: string) {
+  const [y, m] = start.split("-").map(Number), [ty, tm, td] = bkkDate().split("-").map(Number);
+  let months = (ty - y) * 12 + (tm - m) - (td < Number(start.slice(8, 10)) ? 1 : 0);
+  months = Math.max(0, months);
+  return `${Math.floor(months / 12)} ปี ${months % 12} เดือน`;
+}
+
 export default async function Employees({ searchParams }: { searchParams: { e?: string; ok?: string } }) {
-  const { data } = await db().from("employees").select("id,name,dept,active,email").order("name");
+  const today = bkkDate();
+  const { data } = await db().from("employees").select("id,name,dept,active,email,started_on").order("name");
   const list = (data ?? []).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "th"));
   return (
     <div className="space-y-6">
@@ -20,17 +30,29 @@ export default async function Employees({ searchParams }: { searchParams: { e?: 
           <input name="name" placeholder="ชื่อ-นามสกุล" className={`${box} flex-1`} required />
           <input name="pin" placeholder="PIN 3–6 หลัก" inputMode="numeric" className={`${box} w-36`} required />
           <select name="dept" className={box}><option value="">แผนก</option>{DEPTS.map((d) => <option key={d}>{d}</option>)}</select>
+          <label className="flex items-center gap-1 text-xs text-slate-500">วันเริ่มงาน<input type="date" name="started_on" max={today} className={box} /></label>
           <button className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">เพิ่ม</button>
         </form>
       </section>
 
+      <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+        “วันเริ่มงาน” ใช้คำนวณสิทธิ์ลาตามอายุงาน — ของเดิมในระบบเป็นวันที่ลงเวลาครั้งแรกในระบบเก่า (ต.ค. 68 เป็นต้นไป) ไม่ใช่วันเริ่มงานจริง กรุณาแก้ให้ตรงกับวันเริ่มงานจริงของแต่ละคน
+      </p>
       <section className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-        <table className="w-full min-w-[760px] text-sm">
-          <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">ชื่อ</th><th>แผนก</th><th>อีเมล (รับแจ้งเตือน)</th><th>รีเซ็ต PIN</th><th></th></tr></thead>
+        <table className="w-full min-w-[960px] text-sm">
+          <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">ชื่อ</th><th>แผนก</th><th>วันเริ่มงาน (อายุงาน)</th><th>อีเมล (รับแจ้งเตือน)</th><th>รีเซ็ต PIN</th><th></th></tr></thead>
           <tbody className="divide-y">
             {list.map((e) => (
               <tr key={e.id} className={e.active ? "" : "text-slate-400"}>
                 <td className="p-3 font-medium">{e.name}</td><td>{e.dept ?? "-"}</td>
+                <td>
+                  <form action={setStartDate} className="flex items-center gap-1">
+                    <input type="hidden" name="id" value={e.id} />
+                    <input type="date" name="started_on" defaultValue={e.started_on ?? ""} max={today} className={`${box} w-36 py-1`} />
+                    <button className="rounded-lg border px-2 text-xs">บันทึก</button>
+                  </form>
+                  <span className="text-[11px] text-slate-400">{e.started_on ? `ทำงานมาแล้ว ${tenure(e.started_on)}` : "ยังไม่ระบุ"}</span>
+                </td>
                 <td>
                   <form action={setEmail} className="flex gap-1">
                     <input type="hidden" name="id" value={e.id} />

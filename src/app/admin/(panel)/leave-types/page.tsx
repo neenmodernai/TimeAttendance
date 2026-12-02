@@ -1,12 +1,27 @@
 // src/app/admin/(panel)/leave-types/page.tsx
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { fmtDays, getLeaveTypes, quotaAll } from "@/lib/quota";
+import { fmtDays, getLeaveTypes, quotaAll, Tier, tiersText } from "@/lib/quota";
 import { getRole } from "@/lib/session";
 import { bkkDate } from "@/lib/time";
 import { cancelChange, saveEmployeeQuota, saveLeaveType } from "../../actions";
 
 const box = "rounded-lg border border-slate-300 px-2 py-1.5 text-sm";
+
+/** Up to 6 rows of "after N years -> X days"; existing tiers first, then blank rows. */
+function TierRows({ tiers }: { tiers: Tier[] | null }) {
+  const rows = [...(tiers ?? []), ...Array(Math.max(0, 6 - (tiers?.length ?? 0))).fill(null)].slice(0, 6) as (Tier | null)[];
+  return (
+    <div className="space-y-1">
+      {rows.map((t, i) => (
+        <div key={i} className="flex items-center gap-1 text-xs">
+          ทำงานครบ <input name={`tier_years_${i}`} defaultValue={t?.years ?? ""} inputMode="numeric" placeholder={i === 0 ? "0" : ""} className={`${box} w-12 text-center`} /> ปี
+          → <input name={`tier_days_${i}`} defaultValue={t?.days ?? ""} inputMode="decimal" placeholder={i === 0 ? "6" : ""} className={`${box} w-14 text-center`} /> วัน/ปี
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default async function LeaveTypes({ searchParams }: { searchParams: { e?: string; ok?: string; y?: string } }) {
   const owner = getRole() === "owner";
@@ -45,7 +60,7 @@ export default async function LeaveTypes({ searchParams }: { searchParams: { e?:
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-1 font-bold">ประเภทการลาและสิทธิ์ต่อปี</h2>
-        <p className="mb-3 text-xs text-slate-400">นับตามปีปฏิทิน (ม.ค.–ธ.ค.) ตามวันที่เริ่มลา · เว้นช่องวันว่าง = ไม่จำกัด · “ลาเกินได้” = ยังส่งใบลาได้เมื่อสิทธิ์หมด แต่ HR จะเห็นว่าเกินสิทธิ์</p>
+        <p className="mb-3 text-xs text-slate-400">นับตามปีปฏิทิน (ม.ค.–ธ.ค.) ตามวันที่เริ่มลา · เว้นช่องวันว่าง = ไม่จำกัด · กด “สิทธิ์ตามอายุงาน” เพื่อให้คนทำงานนานได้วันมากขึ้น · “ลาเกินได้” = ยังส่งใบลาได้เมื่อสิทธิ์หมด แต่ HR จะเห็นว่าเกินสิทธิ์</p>
         <div className="space-y-2">
           {types.map((t) => (
             <form key={t.code} action={saveLeaveType} className={`flex flex-wrap items-center gap-2 rounded-xl border p-2 ${t.active ? "" : "bg-slate-50 opacity-70"}`}>
@@ -56,6 +71,15 @@ export default async function LeaveTypes({ searchParams }: { searchParams: { e?:
               <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="active" defaultChecked={t.active} />เปิดใช้</label>
               <label className="flex items-center gap-1 text-xs">ลำดับ<input name="sort" defaultValue={t.sort} inputMode="numeric" className={`${box} w-12 text-center`} /></label>
               <button className="ml-auto rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white">{submitLabel}</button>
+              <details className="w-full" open={!!t.tiers?.length}>
+                <summary className="cursor-pointer text-xs text-indigo-700">
+                  สิทธิ์ตามอายุงาน {t.tiers?.length ? <span className="text-slate-600">· {tiersText(t.tiers)}</span> : <span className="text-slate-400">(ไม่ได้ตั้ง — ทุกคนได้เท่ากัน)</span>}
+                </summary>
+                <div className="mt-2 rounded-lg bg-slate-50 p-2">
+                  <TierRows tiers={t.tiers} />
+                  <p className="mt-1 text-[11px] text-slate-400">นับอายุงานที่ทำครบ ณ 1 ม.ค. ของปีนั้น จาก “วันเริ่มงาน” ในหน้าพนักงาน · ใครยังไม่ถึงแถวแรก หรือไม่มีวันเริ่มงาน ใช้ค่า “วัน/ปี” ด้านบน · สิทธิ์เฉพาะคนด้านล่างมีผลเหนือกว่า · ลบแถว = เว้นว่างทั้งสองช่อง</p>
+                </div>
+              </details>
             </form>
           ))}
         </div>
@@ -106,13 +130,14 @@ export default async function LeaveTypes({ searchParams }: { searchParams: { e?:
                     {q.limit === null ? `ใช้ ${fmtDays(q.used)}` : `${fmtDays(q.remaining)}/${fmtDays(q.limit)}`}
                     {q.pending > 0 && <span className="text-xs text-amber-600"> (รอ {fmtDays(q.pending)})</span>}
                     {q.custom && <span className="text-[10px] text-indigo-600"> *</span>}
+                    {q.source === "tier" && <span className="text-[10px] text-emerald-600"> ({q.serviceYears} ปี)</span>}
                   </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[10px] text-slate-400">* = สิทธิ์เฉพาะคน</p>
+        <p className="mt-2 text-[10px] text-slate-400">* = สิทธิ์เฉพาะคน · (N ปี) = ได้ตามอายุงาน N ปี</p>
       </section>
     </div>
   );

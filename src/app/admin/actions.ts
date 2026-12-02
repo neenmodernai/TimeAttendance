@@ -9,7 +9,7 @@ import { decideChange as decideChangeLib, newTypeCode, submitChange } from "@/li
 import { applyDecision } from "@/lib/leave";
 import { bkkDate } from "@/lib/time";
 import { DEPTS } from "@/lib/types";
-import { getLeaveTypes, quotaFor } from "@/lib/quota";
+import { cleanTiers, getLeaveTypes, quotaFor } from "@/lib/quota";
 import { NOTIFY } from "@/lib/notify";
 
 const back = (path: string, msg: string, key: "e" | "ok" = "e") => redirect(`${path}?${key}=${encodeURIComponent(msg)}`);
@@ -53,14 +53,25 @@ export async function changeLeaveType(fd: FormData) {
   revalidatePath("/admin", "layout");
 }
 
+/** Hire date = start of service, used for seniority leave tiers. HR sets it directly. */
+export async function setStartDate(fd: FormData) {
+  guard();
+  const d = String(fd.get("started_on") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "1970-01-01" || d > bkkDate()) back("/admin/employees", "วันเริ่มงานไม่ถูกต้อง");
+  await db().from("employees").update({ started_on: d }).eq("id", String(fd.get("id")));
+  revalidatePath("/admin", "layout");
+}
+
 export async function addEmployee(fd: FormData) {
   guard();
   const name = String(fd.get("name") ?? "").replace(/\s+/g, " ").trim();
   const pin = String(fd.get("pin") ?? "");
   const dept = String(fd.get("dept") ?? "");
   if (!name || !validPin(pin)) redirect("/admin/employees?e=" + encodeURIComponent("กรอกชื่อและ PIN 3–6 หลัก"));
+  const started = String(fd.get("started_on") ?? "");
   const { error } = await db().from("employees").insert({
     name, pin_hash: hashPin(pin), dept: (DEPTS as readonly string[]).includes(dept) ? dept : null,
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(started) && started <= bkkDate() ? { started_on: started } : {}),
   });
   if (error) redirect("/admin/employees?e=" + encodeURIComponent("เพิ่มไม่ได้ (ชื่อซ้ำหรือไม่ถูกต้อง)"));
   revalidatePath("/admin/employees");
@@ -126,8 +137,18 @@ export async function saveLeaveType(fd: FormData) {
   if (!name_th) back(LT, "กรุณาใส่ชื่อประเภทการลา");
   if (Number.isNaN(annual_days)) back(LT, "จำนวนวันต้องเป็น 0–365 (เพิ่มทีละ 0.5) หรือเว้นว่าง = ไม่จำกัด");
   if (!before && all.some((t) => t.name_th === name_th)) back(LT, "มีประเภทการลาชื่อนี้แล้ว");
+  // seniority tiers: rows tier_years_N / tier_days_N; empty rows are ignored
+  const rawTiers: { years: number; days: number }[] = [];
+  for (let i = 0; i < 8; i++) {
+    const y = String(fd.get(`tier_years_${i}`) ?? "").trim(), dd = String(fd.get(`tier_days_${i}`) ?? "").trim();
+    if (y === "" && dd === "") continue;
+    if (y === "" || dd === "" || !/^\d+$/.test(y) || Number.isNaN(Number(dd))) back(LT, "สิทธิ์ตามอายุงาน: กรอกทั้ง “ครบกี่ปี” (จำนวนเต็ม) และ “กี่วัน” ในแถวเดียวกัน");
+    rawTiers.push({ years: Number(y), days: Number(dd) });
+  }
+  const tiers = cleanTiers(rawTiers);
+  if (rawTiers.length && (!tiers || tiers.length !== rawTiers.length)) back(LT, "สิทธิ์ตามอายุงาน: อายุงานซ้ำกัน หรือจำนวนวันไม่ถูกต้อง (0–365 เพิ่มทีละ 0.5)");
   const payload = {
-    code, name_th, annual_days, allow_over: fd.get("allow_over") === "on", active: before ? fd.get("active") === "on" : true,
+    code, name_th, annual_days, tiers, allow_over: fd.get("allow_over") === "on", active: before ? fd.get("active") === "on" : true,
     sort: Number(fd.get("sort")) || (before?.sort ?? Math.max(0, ...all.map((t) => t.sort)) + 1), before,
   };
   const r = await submitChange("leave_type", payload, role, sb);
