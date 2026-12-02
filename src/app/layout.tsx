@@ -3,6 +3,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SecretMenu, TripleTap } from "@/components/SecretMenu";
 
+/** Never serve database results from Next.js's fetch cache (see src/lib/db.ts). */
+export const fetchCache = "force-no-store";
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = { title: "ลงเวลาและลางาน", description: "ระบบบันทึกเวลาเข้างานและแจ้งลาหยุด" };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#4f46e5" };
 
