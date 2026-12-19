@@ -4,6 +4,7 @@ import { db, getSettings } from "@/lib/db";
 import { getEmployeeId } from "@/lib/session";
 import { addDays, bkkDate, isoWeekday } from "@/lib/time";
 import { getLeaveTypes, quotaFor } from "@/lib/quota";
+import { whoIsOut } from "@/lib/teamLeave";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export async function GET() {
   const sb = db();
   const today = bkkDate();
   const allTypes = await getLeaveTypes(sb, true);
-  const [emp, punches, leaves, settings, quota] = await Promise.all([
+  const [emp, punches, leaves, settings, quota, out] = await Promise.all([
     sb.from("employees").select("id,name,dept,contact,email,active").eq("id", id).maybeSingle(),
     sb.from("punches").select("kind,punched_at,work_date,gps_ok").eq("employee_id", id)
       .gte("work_date", addDays(today, -13)).order("punched_at"),
@@ -21,12 +22,14 @@ export async function GET() {
       .eq("employee_id", id).order("requested_at", { ascending: false }).limit(15),
     getSettings(),
     quotaFor(id, Number(today.slice(0, 4)), sb, allTypes),
+    whoIsOut(today, id, sb),
   ]);
   if (!emp.data?.active) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   return NextResponse.json({
     employee: emp.data, today, lateFrom: settings.lateFrom,
     isWorkday: settings.workDays.includes(isoWeekday(today)) && !settings.holidays.includes(today),
     showBanner: settings.notify.staff_banner,
+    whoIsOut: settings.notify.team_leave ? out : null,
     punches: punches.data ?? [], leaves: leaves.data ?? [],
     typeNames: Object.fromEntries(allTypes.map((t) => [t.code, t.name_th])), quota,
   });

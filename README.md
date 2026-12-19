@@ -64,3 +64,8 @@ Expected: an error like `permission denied for table employees` (not rows, not e
 - Priority: per-person limit > seniority tier > the type's plain "วัน/ปี" (also used for anyone with no hire date or below the first tier).
 - `/admin/employees`: hire date is editable (and can be set when adding someone). Imported hire dates are only the first punch in the old system — correct them.
 - Tier changes go through owner approval like other leave-policy changes.
+
+## Who's on leave (v3.6)
+- Staff home screen shows a strip: who is on approved leave today (or who is next), tap for the coming 6 work days.
+- Names and dates only (half day / until when) — never the leave type or reason. Inactive staff are hidden.
+- Switch: `/admin/settings` → การแจ้งเตือน → "หน้าแรกพนักงาน: แสดงว่าวันนี้/สัปดาห์นี้ใครลา".
