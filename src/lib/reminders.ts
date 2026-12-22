@@ -1,6 +1,7 @@
 // src/lib/reminders.ts
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { db, getSettings } from "./db";
+import { lineConfigured, pushLine } from "./line";
 import { appUrl, btn, esc, footer, sendMail, wrap } from "./mail";
 import { BoardRow, todayBoard } from "./report";
 import { bkkDate, bkkTime, isoWeekday, thDate } from "./time";
@@ -28,11 +29,16 @@ export async function runReminders(kind: ReminderKind, opts: { dry?: boolean; fo
   // While staff mail is redirected to HR, a "staff" reminder means "include them in HR's list".
   const toStaff = staffOn && s.staffMailTo === "staff";
   const toHr = s.notify[kind === "morning" ? "morning_hr" : "evening_hr"] || (staffOn && s.staffMailTo === "hr");
-  if (!opts.force && !toStaff && !toHr) return { ...base, skipped: `${kind} reminders switched off in settings` };
+  const toLine = s.notify.line_reminder && lineConfigured();
+  if (!opts.force && !toStaff && !toHr && !toLine) return { ...base, skipped: `${kind} reminders switched off in settings` };
   const board = await todayBoard(sb);
   const targets = board.filter((r) => (kind === "morning" ? r.state === "none" : r.state === "in" || r.state === "late"));
   const list = targets.map((t) => ({ name: t.name, email: t.email }));
-  if (opts.dry) return { ...base, dry: true, sendsTo: { staff: toStaff, hr: toHr }, targets: list };
+  const { data: linked } = toLine && targets.length
+    ? await sb.from("employees").select("id,line_user_id").in("id", targets.map((t) => t.id)).not("line_user_id", "is", null)
+    : { data: [] as { id: string; line_user_id: string }[] };
+  const lineOf = new Map((linked ?? []).map((l) => [l.id as string, l.line_user_id as string]));
+  if (opts.dry) return { ...base, dry: true, sendsTo: { staff: toStaff, hr: toHr, line: lineOf.size }, targets: list };
 
   const text = kind === "morning"
     ? { subj: `⏰ ยังไม่ได้ลงเวลาเข้างาน · ${thDate(today)}`, body: `ระบบยังไม่พบการลงเวลาเข้างานของคุณวันนี้ (${thDate(today)}) — เข้างานตั้งแต่ ${s.lateFrom} น. ถือว่าสาย กรุณาลงเวลาทันที หากลาให้แจ้งลาในระบบ`, label: "ลงเวลาเข้างาน" }
@@ -50,11 +56,19 @@ export async function runReminders(kind: ReminderKind, opts: { dry?: boolean; fo
     }
   }
 
+  let lined = 0;
+  await Promise.all(targets.filter((t) => lineOf.has(t.id)).map(async (t) => {
+    const { error } = await sb.from("notification_log").insert({ kind: `line_${kind}`, employee_id: t.id, for_date: today });
+    if (error) return; // already sent today
+    if (await pushLine(lineOf.get(t.id), `⏰ ${t.name}\n${text.body}\n\n${text.label}: ${appUrl()}`)) lined++;
+    else await sb.from("notification_log").delete().eq("kind", `line_${kind}`).eq("employee_id", t.id).eq("for_date", today);
+  }));
+
   let digest = false;
   if (targets.length && s.hrEmail && (toHr || opts.force)) {
     digest = await sendMail(s.hrEmail, hrSubject(kind, targets.length, today), hrDigest(kind, targets, board, today, s.lateFrom));
   }
-  return { ...base, targets: list, emailed, digest };
+  return { ...base, targets: list, emailed, line: lined, digest };
 }
 
 const hrSubject = (kind: ReminderKind, n: number, today: string) =>

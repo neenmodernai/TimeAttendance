@@ -2,15 +2,20 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { TripleTap } from "@/components/SecretMenu";
+import { NotifyCard } from "@/components/NotifyCard";
+import { RequestTab } from "@/components/RequestTab";
+import { TeamInbox } from "@/components/TeamInbox";
 import { APP_VERSION } from "@/lib/version";
 import { DEPTS, KIND_TH, STATUS_TH, Kind, LeaveType, LeaveStatus } from "@/lib/types";
 import type { QuotaRow } from "@/lib/quota";
 import type { OutDay } from "@/lib/teamLeave";
+import type { Team } from "@/lib/requestDefs";
 
 type Punch = { kind: Kind; punched_at: string; work_date: string; gps_ok: boolean };
 type Leave = { id: string; leave_type: LeaveType; start_date: string; days: number; reason: string; status: LeaveStatus };
 type Me = {
-  employee: { id: string; name: string; dept: string | null; contact: string | null; email: string | null };
+  employee: { id: string; name: string; dept: string | null; contact: string | null; email: string | null; is_test: boolean; line_linked_at: string | null };
+  teams: Team[]; teamPending: number; lineReady: boolean;
   today: string; lateFrom: string; isWorkday: boolean; showBanner: boolean; punches: Punch[]; leaves: Leave[];
   typeNames: Record<string, string>; quota: QuotaRow[];
   whoIsOut: OutDay[] | null;
@@ -126,8 +131,11 @@ export default function Home() {
     const r = await fetch("/api/me", { cache: "no-store" });
     setMe(r.ok ? await r.json() : null);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  // the owner's "view login screen": shows this page without signing anyone out
+  const [preview, setPreview] = useState(false);
+  useEffect(() => { setPreview(new URLSearchParams(window.location.search).get("preview") === "login"); load(); }, [load]);
 
+  if (preview) return <Login onDone={() => { window.location.href = "/"; }} />;
   if (me === "loading") return <p className="p-10 text-center text-slate-400">กำลังโหลด…</p>;
   if (!me) return <Login onDone={load} />;
   return <App me={me} reload={load} onLogout={async () => { await post("/api/logout"); setMe(null); }} />;
@@ -187,9 +195,17 @@ function Login({ onDone }: { onDone: () => void }) {
 
 /* ---------------- Main app ---------------- */
 function App({ me, reload, onLogout }: { me: Me; reload: () => void; onLogout: () => void }) {
-  const [tab, setTab] = useState<"punch" | "leave" | "history">("punch");
+  const [tab, setTab] = useState<"punch" | "leave" | "request" | "team" | "history">("punch");
+  const isTeam = me.teams.length > 0;
+  // links in LINE and email open the right tab
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "request" || (t === "team" && isTeam)) setTab(t);
+    if (t === "request") window.history.replaceState(null, "", "/");
+  }, [isTeam]);
   const pending = me.leaves.filter((l) => l.status === "pending").length;
-  const tabs = [["punch", "ลงเวลา"], ["leave", "แจ้งลา"], ["history", pending ? `ประวัติ (${pending})` : "ประวัติ"]] as const;
+  const tabs = [["punch", "ลงเวลา"], ["leave", "แจ้งลา"], ["request", "คำขอ"],
+    ...(isTeam ? [["team", me.teamPending ? `งานทีม (${me.teamPending})` : "งานทีม"] as const] : []), ["history", pending ? `ประวัติ (${pending})` : "ประวัติ"]] as const;
   return (
     <main className="mx-auto max-w-md pb-24">
       <header className="relative flex items-center justify-between bg-indigo-600 px-5 py-4 text-white">
@@ -200,15 +216,26 @@ function App({ me, reload, onLogout }: { me: Me; reload: () => void; onLogout: (
         </div>
         <button onClick={onLogout} className="rounded-lg bg-white/15 px-3 py-1.5 text-xs">ออกจากระบบ</button>
       </header>
+      {me.employee.is_test && (
+        <p className="flex items-center justify-between gap-2 bg-amber-100 px-4 py-2 text-xs font-semibold text-amber-900">
+          <span>โหมดทดสอบ: ไม่นับในรายงาน และไม่ส่งถึง HR</span><button className="shrink-0 underline" onClick={onLogout}>ออกจากโหมดทดสอบ</button>
+        </p>
+      )}
       <div className="p-4">
         {tab === "punch" && <PunchTab me={me} reload={reload} />}
         {tab === "leave" && <LeaveTab me={me} reload={reload} done={() => setTab("history")} />}
+        {tab === "request" && (
+          <RequestTab me={me.employee.name} goLeave={() => setTab("leave")}>
+            <NotifyCard email={me.employee.email} linked={!!me.employee.line_linked_at} lineReady={me.lineReady} reload={reload} />
+          </RequestTab>
+        )}
+        {tab === "team" && isTeam && <TeamInbox scope="staff" onChange={reload} />}
         {tab === "history" && <HistoryTab me={me} />}
       </div>
-      <nav className="fixed inset-x-0 bottom-0 mx-auto grid max-w-md grid-cols-3 border-t bg-white">
+      <nav className="fixed inset-x-0 bottom-0 mx-auto flex max-w-md border-t bg-white">
         {tabs.map(([k, t]) => (
           <button key={k} onClick={() => setTab(k)}
-            className={`py-4 text-sm font-semibold ${tab === k ? "text-indigo-600" : "text-slate-400"}`}>{t}</button>
+            className={`min-w-0 flex-1 whitespace-nowrap px-0.5 py-4 font-semibold ${tabs.length > 4 ? "text-xs" : "text-sm"} ${tab === k ? "text-indigo-600" : "text-slate-400"}`}>{t}</button>
         ))}
       </nav>
     </main>

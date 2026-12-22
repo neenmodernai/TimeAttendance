@@ -20,7 +20,7 @@ function Stat({ label, value, tone = "" }: { label: string; value: string | numb
 
 export default async function Person({ searchParams }: { searchParams: { ym?: string; emp?: string } }) {
   const ym = /^\d{4}-\d{2}$/.test(searchParams.ym ?? "") ? searchParams.ym! : bkkDate().slice(0, 7);
-  const { data: emps } = await db().from("employees").select("id,name,active").order("name");
+  const { data: emps } = await db().from("employees").select("id,name,active").eq("is_test", false).order("name");
   const list = (emps ?? []).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "th"));
   const empId = searchParams.emp ?? list.find((e) => e.active)?.id;
   const { start, end } = monthBounds(ym);

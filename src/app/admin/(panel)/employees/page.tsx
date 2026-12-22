@@ -17,7 +17,7 @@ function tenure(start: string) {
 
 export default async function Employees({ searchParams }: { searchParams: { e?: string; ok?: string } }) {
   const today = bkkDate();
-  const { data } = await db().from("employees").select("id,name,dept,active,email,started_on").order("name");
+  const { data } = await db().from("employees").select("id,name,dept,active,email,started_on,line_linked_at").eq("is_test", false).order("name");
   const list = (data ?? []).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "th"));
   return (
     <div className="space-y-6">
@@ -44,7 +44,7 @@ export default async function Employees({ searchParams }: { searchParams: { e?: 
           <tbody className="divide-y">
             {list.map((e) => (
               <tr key={e.id} className={e.active ? "" : "text-slate-400"}>
-                <td className="p-3 font-medium">{e.name}</td><td>{e.dept ?? "-"}</td>
+                <td className="p-3 font-medium">{e.name}{e.line_linked_at && <span className="ml-1.5 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700">LINE</span>}</td><td>{e.dept ?? "-"}</td>
                 <td>
                   <form action={setStartDate} className="flex items-center gap-1">
                     <input type="hidden" name="id" value={e.id} />

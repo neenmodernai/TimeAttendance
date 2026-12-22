@@ -38,9 +38,9 @@ export async function buildOwnerSummary(start: string, end: string, sb: Supabase
   const [report, types, reqs, pendingAll, changes] = await Promise.all([
     periodReport(start, end, sb),
     getLeaveTypes(sb, true),
-    sb.from("leave_requests").select("status,over_quota,days")
+    sb.from("leave_requests").select("status,over_quota,days,employees!inner(is_test)").eq("employees.is_test", false)
       .gte("requested_at", `${start}T00:00:00+07:00`).lte("requested_at", `${end}T23:59:59+07:00`).then((r) => r.data ?? []),
-    sb.from("leave_requests").select("requested_at").eq("status", "pending").order("requested_at").then((r) => r.data ?? []),
+    sb.from("leave_requests").select("requested_at,employees!inner(is_test)").eq("employees.is_test", false).eq("status", "pending").order("requested_at").then((r) => r.data ?? []),
     sb.from("change_requests").select("id,summary,created_at").eq("status", "pending").order("created_at").then((r) => r.data ?? []),
   ]);
   const rows = hrRows(report).sort((a, b) => a.name.localeCompare(b.name, "th"));

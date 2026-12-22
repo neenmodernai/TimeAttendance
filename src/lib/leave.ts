@@ -14,9 +14,9 @@ export const leaveIdFromToken = (t: string) => { const d = readToken(t); return 
 export type LeaveRow = {
   id: string; employee_id: string; leave_type: LeaveType; over_quota: boolean; leave_types: { name_th: string } | null; start_date: string; days: number; reason: string | null; contact: string | null;
   email: string | null; dept: string | null; status: LeaveStatus; requested_at: string; decided_at: string | null; decided_by: string | null;
-  employees: { name: string; email: string | null } | null;
+  employees: { name: string; email: string | null; is_test: boolean } | null;
 };
-const SEL = "id,employee_id,leave_type,over_quota,start_date,days,reason,contact,email,dept,status,requested_at,decided_at,decided_by,employees(name,email),leave_types(name_th)";
+const SEL = "id,employee_id,leave_type,over_quota,start_date,days,reason,contact,email,dept,status,requested_at,decided_at,decided_by,employees(name,email,is_test),leave_types(name_th)";
 export const leaveName = (l: Pick<LeaveRow, "leave_type" | "leave_types">) => l.leave_types?.name_th ?? l.leave_type;
 
 /** Who made a decision, in words. */
@@ -48,7 +48,9 @@ const daysText = (d: number) => (Number(d) === 0.5 ? "ครึ่งวัน" 
 /** Emails HR a new request with Approve / Deny links. Returns whether an email went out. */
 export async function notifyHr(id: string, sb: SupabaseClient = db()): Promise<boolean> {
   const [l, s] = await Promise.all([getLeave(id, sb), getSettings(sb)]);
-  if (!l || !s.hrEmail || !s.notify.leave_to_hr) return false;
+  if (!l || (!s.hrEmail && !l.employees?.is_test) || !s.notify.leave_to_hr) return false;
+  const test = !!l.employees?.is_test; // the owner's test account never mails HR
+  const to = test ? process.env.OWNER_EMAIL ?? "" : s.hrEmail;
   const [quota, range] = await Promise.all([quotaLine(l, sb), dateRange(l, sb)]);
   const link = `${appUrl()}/hr/leave/${leaveToken(id)}`;
   const html = wrap(`
@@ -66,8 +68,8 @@ export async function notifyHr(id: string, sb: SupabaseClient = db()): Promise<b
     ])}
     ${btn(`${link}?d=approved`, "✓ อนุมัติ", "#16a34a")}${btn(`${link}?d=denied`, "✗ ไม่อนุมัติ", "#dc2626")}
     ${footer(`ปุ่มจะเปิดหน้ายืนยันอีกครั้ง · ลิงก์ใช้ได้ 14 วัน · หรืออนุมัติที่ ${esc(appUrl())}/admin/leaves`)}`);
-  const subject = `[ขอลา${l.over_quota ? " เกินสิทธิ์" : ""}] ${l.employees?.name ?? ""} · ${leaveName(l)} ${daysText(l.days)} · ${range}`;
-  const ok = await sendMail(s.hrEmail, subject, html);
+  const subject = `${test ? "[ทดสอบ] " : ""}[ขอลา${l.over_quota ? " เกินสิทธิ์" : ""}] ${l.employees?.name ?? ""} · ${leaveName(l)} ${daysText(l.days)} · ${range}`;
+  const ok = await sendMail(to, subject, html);
   if (ok) await sb.from("leave_requests").update({ hr_notified_at: new Date().toISOString() }).eq("id", id);
   return ok;
 }
@@ -86,12 +88,13 @@ export async function applyDecision(id: string, decision: LeaveStatus, by: strin
   const l = await getLeave(id, sb);
   if (!l) return;
   const toHr = s.staffMailTo === "hr";
-  const to = toHr ? s.hrEmail : l.email || l.employees?.email;
+  const test = !!l.employees?.is_test;
+  const to = test ? process.env.OWNER_EMAIL : toHr ? s.hrEmail : l.email || l.employees?.email;
   if (!to) return;
   const [quota, range] = await Promise.all([quotaLine(l, sb), dateRange(l, sb)]);
   const name = l.employees?.name ?? "";
   const icon = decision === "approved" ? "✅" : "❌";
-  const subject = `[ผลการลา] ${name} · ${STATUS_TH[decision]} · ${leaveName(l)} ${daysText(l.days)} · ${range}`;
+  const subject = `${test ? "[ทดสอบ] " : ""}[ผลการลา] ${name} · ${STATUS_TH[decision]} · ${leaveName(l)} ${daysText(l.days)} · ${range}`;
   await sendMail(to, subject, wrap(`
     <h2 style="margin:0 0 4px">${icon} ${toHr ? `ใบลาของ ${esc(name)}` : "ใบลาของคุณ"}: ${esc(STATUS_TH[decision])}</h2>
     ${details([

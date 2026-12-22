@@ -30,7 +30,7 @@ export default async function DeleteEmployee({ searchParams }: { searchParams: {
           <dt className="text-slate-500">ชื่อ</dt><dd className="font-semibold">{emp.name}</dd>
           <dt className="text-slate-500">แผนก</dt><dd>{emp.dept ?? "-"}</dd>
           <dt className="text-slate-500">ช่วงที่ลงเวลา</dt><dd>{span}</dd>
-          <dt className="text-slate-500">ข้อมูลที่จะหายไป</dt><dd>ลงเวลา {punches ?? 0} รายการ · ใบลา {leaves ?? 0} รายการ · สิทธิ์ลาเฉพาะคน · PIN</dd>
+          <dt className="text-slate-500">ข้อมูลที่จะหายไป</dt><dd>ลงเวลา {punches ?? 0} รายการ · ใบลา {leaves ?? 0} รายการ · คำขอทั้งหมดพร้อมไฟล์แนบ · สิทธิ์ลาเฉพาะคน · PIN</dd>
         </dl>
 
         {emp.active ? (

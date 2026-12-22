@@ -4,6 +4,7 @@ import { db, getSettings } from "@/lib/db";
 import { appUrl, mailConfigured, sendMail, wrap } from "@/lib/mail";
 import { hashPin, validPin } from "@/lib/pin";
 import { runReminders } from "@/lib/reminders";
+import { removeFiles } from "@/lib/changes";
 import { maybeSendOwnerSummary } from "@/lib/summary";
 import { getRole, isOwner, roleForPassword, setSession } from "@/lib/session";
 
@@ -28,6 +29,26 @@ export async function POST(req: Request) {
 
   const sb = db();
   switch (b.action) {
+    case "test_login": {
+      // One hidden employee for the owner. "disabled" is not a valid PIN hash, so nobody can sign in with a PIN.
+      let { data: t } = await sb.from("employees").select("id").eq("is_test", true).limit(1).maybeSingle();
+      if (!t) {
+        const r = await sb.from("employees").insert({ name: "พนักงานทดสอบ (เจ้าของ)", pin_hash: "disabled", is_test: true, contact: "ทดสอบ" }).select("id").single();
+        if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+        t = r.data;
+      }
+      await sb.from("employees").update({ active: true }).eq("id", t.id);
+      setSession("emp", t.id, 0);
+      return NextResponse.json({ ok: true });
+    }
+    case "test_reset": {
+      const { data: t } = await sb.from("employees").select("id").eq("is_test", true);
+      for (const { id } of t ?? []) {
+        await removeFiles(id, sb);
+        await Promise.all(["punches", "leave_requests", "requests"].map((x) => sb.from(x).delete().eq("employee_id", id)));
+      }
+      return NextResponse.json({ ok: true, cleared: (t ?? []).length });
+    }
     case "hash": {
       if (!validPin(b.pin)) return NextResponse.json({ error: "PIN ต้องเป็นตัวเลข 3–6 หลัก" }, { status: 400 });
       return NextResponse.json({ hash: hashPin(b.pin) });

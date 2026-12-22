@@ -51,7 +51,7 @@ export async function periodReport(start: string, end: string, sb: SupabaseClien
   const today = bkkDate();
   const settings = await getSettings(sb);
   const [emps, punches, leaves] = await Promise.all([
-    sb.from("employees").select("id,name,dept,started_on,ended_on").then((r) => r.data ?? []),
+    sb.from("employees").select("id,name,dept,started_on,ended_on").eq("is_test", false).then((r) => r.data ?? []),
     fetchAll<{ employee_id: string; kind: string; punched_at: string; work_date: string; gps_ok: boolean }>((a, b) =>
       sb.from("punches").select("employee_id,kind,punched_at,work_date,gps_ok")
         .gte("work_date", start).lte("work_date", end).order("punched_at").range(a, b)),
@@ -138,7 +138,7 @@ export async function todayBoard(sb: SupabaseClient = db()): Promise<BoardRow[]>
   const today = bkkDate();
   const settings = await getSettings(sb);
   const [emps, ps, lv] = await Promise.all([
-    sb.from("employees").select("id,name,dept,email,contact").eq("active", true).then((r) => r.data ?? []),
+    sb.from("employees").select("id,name,dept,email,contact").eq("active", true).eq("is_test", false).then((r) => r.data ?? []),
     sb.from("punches").select("employee_id,kind,punched_at").eq("work_date", today).order("punched_at").then((r) => r.data ?? []),
     sb.from("leave_requests").select("employee_id,start_date,days").eq("status", "approved")
       .lte("start_date", today).gte("start_date", addDays(today, -30)).then((r) => r.data ?? []),

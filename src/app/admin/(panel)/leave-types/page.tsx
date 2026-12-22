@@ -31,7 +31,7 @@ export default async function LeaveTypes({ searchParams }: { searchParams: { e?:
   const [types, { forEmployee }, emps, overrides, pending] = await Promise.all([
     getLeaveTypes(sb, true),
     quotaAll(year, sb),
-    sb.from("employees").select("id,name").eq("active", true).then((r) => (r.data ?? []).sort((a, b) => a.name.localeCompare(b.name, "th"))),
+    sb.from("employees").select("id,name").eq("active", true).eq("is_test", false).then((r) => (r.data ?? []).sort((a, b) => a.name.localeCompare(b.name, "th"))),
     sb.from("employee_leave_quotas").select("employee_id,leave_type,annual_days").then((r) => r.data ?? []),
     sb.from("change_requests").select("id,summary,created_at").eq("status", "pending").order("created_at").then((r) => r.data ?? []),
   ]);

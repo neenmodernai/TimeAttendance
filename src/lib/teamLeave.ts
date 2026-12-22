@@ -37,7 +37,7 @@ export function buildOutDays(leaves: LeaveRow[], today: string, workDays: number
 
 export async function whoIsOut(today: string, meId: string, sb: SupabaseClient = db()): Promise<OutDay[]> {
   const s = await getSettings(sb);
-  const { data } = await sb.from("leave_requests").select("employee_id,start_date,days,employees(name,dept,active)")
-    .eq("status", "approved").gte("start_date", addDays(today, -60)).lte("start_date", addDays(today, 21));
+  const { data } = await sb.from("leave_requests").select("employee_id,start_date,days,employees!inner(name,dept,active)")
+    .eq("employees.is_test", false).eq("status", "approved").gte("start_date", addDays(today, -60)).lte("start_date", addDays(today, 21));
   return buildOutDays((data ?? []) as unknown as LeaveRow[], today, s.workDays, s.holidays, meId);
 }

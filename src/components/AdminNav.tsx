@@ -4,15 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { APP_VERSION } from "@/lib/version";
 
-export function AdminNav({ pending, changes, role, logout }: { pending: number; changes: number; role: "hr" | "owner"; logout: () => Promise<void> }) {
+export function AdminNav({ pending, changes, requests, role, logout }: { pending: number; changes: number; requests: number; role: "hr" | "owner"; logout: () => Promise<void> }) {
   const path = usePathname();
   const tabs: [string, string][] = [
     ["/admin", "ภาพรวม"],
     ["/admin/leaves", pending ? `ใบลา (${pending})` : "ใบลา"],
+    ["/admin/requests", requests ? `คำขอพนักงาน (${requests})` : "คำขอพนักงาน"],
     ["/admin/report", "รายบุคคล"],
     ["/admin/leave-types", "สิทธิ์การลา"],
     ["/admin/employees", "พนักงาน"],
     ["/admin/approvals", changes ? `รออนุมัติ (${changes})` : "คำขอเปลี่ยนแปลง"],
+    ["/admin/connect", "เชื่อมต่อ"],
     ["/admin/settings", "ตั้งค่า"],
   ];
   const active = (h: string) => (h === "/admin" ? path === "/admin" : path.startsWith(h));

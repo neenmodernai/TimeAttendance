@@ -4,7 +4,7 @@
 Replaces Google Form + Apps Script + Sheets. Staff UI at `/`, admin at `/admin`.
 
 ## 1. Supabase (once)
-1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`, then `005_owner_summary.sql`, then `006_leave_tiers.sql`.
+1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`, then `005_owner_summary.sql`, then `006_leave_tiers.sql`, then `007_requests_line_test.sql`.
 2. Project Settings → API: copy the **Project URL** and the **service_role** key (server only!).
 
 ## 2. Local setup + import your old data
@@ -69,3 +69,12 @@ Expected: an error like `permission denied for table employees` (not rows, not e
 - Staff home screen shows a strip: who is on approved leave today (or who is next), tap for the coming 6 work days.
 - Names and dates only (half day / until when) — never the leave type or reason. Inactive staff are hidden.
 - Switch: `/admin/settings` → การแจ้งเตือน → "หน้าแรกพนักงาน: แสดงว่าวันนี้/สัปดาห์นี้ใครลา".
+
+## Requests, Kaneo, LINE and test mode (v4.0)
+- **คำขอ tab:** staff pick HR, ACC or Management, then a topic; the form asks only for what that topic needs. Topics are edited at `/admin/request-types` (HR edits HR topics, the owner edits all).
+- **งานทีม tab:** team members set at `/admin/connect` handle requests with their normal PIN login. HR and the owner also have `/admin/requests`. Flow: รอรับเรื่อง → รับเรื่องแล้ว / อนุมัติแล้ว → กำลังดำเนินการ → รอผู้เกี่ยวข้อง → เสร็จสิ้น, or rejected with a reason. Nobody can approve their own request.
+- **Confidential topics (🔒):** visible to that team and the owner only. No Kaneo task, and no title or details in LINE or email.
+- **Kaneo:** acknowledging (or approving) creates one task in the team's project. Set `KANEO_URL` + `KANEO_API_KEY`, then choose projects at `/admin/connect`. If Kaneo is down the request is still saved and can be sent again.
+- **LINE:** set `LINE_CHANNEL_ACCESS_TOKEN` + `LINE_CHANNEL_SECRET`, webhook `APP_URL/api/line/webhook`. Staff link themselves with a one-time code. Messages that are not a code are ignored. Staff guide: `/guide`.
+- **Equipment list:** `/admin/connect` → pull from the sheet (needs link sharing; address in `settings.equipment_sheet_url`) or paste it.
+- **Test mode:** © footer ×3 → เข้าเป็นพนักงานทดสอบ. The test employee is hidden from the login list, reports and reminders, and its emails go to `OWNER_EMAIL`.

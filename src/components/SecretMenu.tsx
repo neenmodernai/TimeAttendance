@@ -105,6 +105,16 @@ export function SecretMenu() {
                 : <a href="/admin" className={btn}>เปิดหน้า HR</a>}
             </div>
 
+            <section className="rounded-xl bg-amber-50 p-3">
+              <h3 className="mb-1 text-sm font-bold text-amber-900">ทดลองใช้แอปแบบพนักงาน</h3>
+              <p className="mb-2 text-xs text-amber-900">พนักงานทดสอบไม่อยู่ในรายชื่อ รายงาน หรือการเตือน อีเมลจากการทดสอบส่งถึงเจ้าของเท่านั้น แต่งานใน Kaneo จะถูกสร้างจริงโดยมีคำว่า [ทดสอบ]</p>
+              <div className="flex flex-wrap gap-2">
+                <button disabled={busy} className={btn} onClick={async () => { setBusy(true); const j = await post({ action: "test_login" }); setBusy(false); if (j.ok) window.location.href = "/"; else setOut(JSON.stringify(j)); }}>เข้าเป็นพนักงานทดสอบ</button>
+                <a className={btn} href="/?preview=login">ดูหน้าเข้าสู่ระบบ</a>
+                <button disabled={busy} className={btn} onClick={() => confirm("ลบการลงเวลา ใบลา และคำขอของพนักงานทดสอบทั้งหมด?") && run({ action: "test_reset" })}>ล้างข้อมูลทดสอบ</button>
+              </div>
+            </section>
+
             <section>
               <h3 className="mb-1 text-[11px] font-bold uppercase text-indigo-500">Version History</h3>
               <ul className="space-y-1 text-xs text-slate-500">{VERSION_HISTORY.map(([v, d]) => <li key={v}>• <b>{v}</b>: {d}</li>)}</ul>

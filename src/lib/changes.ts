@@ -46,6 +46,15 @@ export function describeDelete(p: DeletePayload): string {
   return `ลบถาวร: ${p.employee_name} (ลงเวลา ${p.punches} รายการ, ใบลา ${p.leaves} รายการ)`;
 }
 
+/** Attachments live in the folder named after the employee. */
+export async function removeFiles(employeeId: string, sb: SupabaseClient) {
+  for (let i = 0; i < 20; i++) {
+    const { data } = await sb.storage.from("requests").list(employeeId, { limit: 100 });
+    if (!data?.length) return;
+    if ((await sb.storage.from("requests").remove(data.map((f) => `${employeeId}/${f.name}`))).error) return;
+  }
+}
+
 async function apply(kind: ChangeKind, payload: Payload, sb: SupabaseClient): Promise<{ error: { message: string } | null }> {
   if (kind === "leave_type") {
     const { before: _b, ...t } = payload as LeaveTypePayload;
@@ -57,6 +66,7 @@ async function apply(kind: ChangeKind, payload: Payload, sb: SupabaseClient): Pr
     const p = payload as DeletePayload;
     const { data, error } = await sb.from("employees").delete().eq("id", p.employee_id).eq("active", false).select("id");
     if (error) return { error };
+    if (data?.length) await removeFiles(p.employee_id, sb);
     return { error: data?.length ? null : { message: "พนักงานคนนี้ถูกเปิดใช้งานอีกครั้งหรือถูกลบไปแล้ว" } };
   }
   const p = payload as QuotaPayload;

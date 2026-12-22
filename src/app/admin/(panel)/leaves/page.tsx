@@ -22,10 +22,10 @@ function Balance({ q }: { q?: QuotaRow }) {
 }
 
 export default async function Leaves() {
-  const sel = "id,employee_id,leave_type,over_quota,start_date,days,reason,contact,status,dept,employees(name)";
+  const sel = "id,employee_id,leave_type,over_quota,start_date,days,reason,contact,status,dept,employees!inner(name)";
   const [pending, done, allTypes] = await Promise.all([
-    db().from("leave_requests").select(sel).eq("status", "pending").order("start_date", { ascending: false }).limit(200),
-    db().from("leave_requests").select(sel).neq("status", "pending").order("start_date", { ascending: false }).limit(30),
+    db().from("leave_requests").select(sel).eq("employees.is_test", false).eq("status", "pending").order("start_date", { ascending: false }).limit(200),
+    db().from("leave_requests").select(sel).eq("employees.is_test", false).neq("status", "pending").order("start_date", { ascending: false }).limit(30),
     getLeaveTypes(db(), true),
   ]);
   const p = (pending.data ?? []) as unknown as Row[], d = (done.data ?? []) as unknown as Row[];
