@@ -1,7 +1,7 @@
 // src/app/api/punch/route.ts
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getEmployeeId } from "@/lib/session";
+import { currentEmployee } from "@/lib/me";
 import { nearestSite, Site } from "@/lib/geo";
 import { bkkTime } from "@/lib/time";
 
@@ -9,7 +9,7 @@ const KINDS = ["check_in", "check_out", "lunch_begin", "lunch_end"];
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 export async function POST(req: Request) {
-  const id = getEmployeeId();
+  const id = (await currentEmployee())?.id; // also refuses someone who has left but is still signed in
   if (!id) return NextResponse.json({ error: "กรุณาเข้าสู่ระบบใหม่" }, { status: 401 });
   const b = await req.json().catch(() => ({}));
   if (!KINDS.includes(b.kind)) return NextResponse.json({ error: "รายการไม่ถูกต้อง" }, { status: 400 });

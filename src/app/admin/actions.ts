@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, getSettings } from "@/lib/db";
-import { hashPin, validPin } from "@/lib/pin";
+import { hashPin, validPin, verifyPin } from "@/lib/pin";
 import { clearSession, getRole, isAdmin, isOwner, roleForPassword, setSession } from "@/lib/session";
 import { decideChange as decideChangeLib, newTypeCode, submitChange } from "@/lib/changes";
 import { applyDecision } from "@/lib/leave";
@@ -79,19 +79,24 @@ export async function addEmployee(fd: FormData) {
 
 export async function resetPin(fd: FormData) {
   guard();
-  const pin = String(fd.get("pin") ?? "");
-  if (!validPin(pin)) redirect("/admin/employees?e=" + encodeURIComponent("PIN ต้องเป็นตัวเลข 3–6 หลัก"));
-  const id = String(fd.get("id"));
-  await db().from("employees").update({ pin_hash: hashPin(pin) }).eq("id", id);
-  await db().from("login_attempts").delete().eq("employee_id", id);
-  revalidatePath("/admin/employees");
+  const page = "/admin/employees";
+  const pin = String(fd.get("pin") ?? "").trim(), id = String(fd.get("id") ?? ""), sb = db();
+  if (!validPin(pin)) back(page, "PIN ต้องเป็นตัวเลข 3–6 หลัก — ยังไม่ได้เปลี่ยน PIN");
+  // read the saved value back and check it, so the message below is only shown when the new PIN really works
+  const { data, error } = await sb.from("employees").update({ pin_hash: hashPin(pin) }).eq("id", id).eq("is_test", false).select("name,pin_hash").maybeSingle();
+  if (error || !data || !verifyPin(pin, data.pin_hash)) { console.error("resetPin", error?.message ?? "no row"); back(page, "เปลี่ยน PIN ไม่สำเร็จ ลองใหม่อีกครั้ง (PIN เดิมยังใช้ได้)"); }
+  await sb.from("login_attempts").delete().eq("employee_id", id); // also lifts the "too many wrong PINs" lock
+  revalidatePath(page);
+  back(page, `เปลี่ยน PIN ของ ${data!.name} แล้ว ใช้ PIN ใหม่เข้าสู่ระบบได้ทันที`, "ok");
 }
 
 export async function toggleActive(fd: FormData) {
   guard();
   const activate = fd.get("activate") === "1";
-  await db().from("employees").update({ active: activate, ended_on: activate ? null : bkkDate() }).eq("id", String(fd.get("id")));
+  const { data, error } = await db().from("employees").update({ active: activate, ended_on: activate ? null : bkkDate() }).eq("id", String(fd.get("id"))).select("name").maybeSingle();
   revalidatePath("/admin", "layout");
+  if (error || !data) back("/admin/employees", "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+  back("/admin/employees", activate ? `เปิดใช้งาน ${data!.name} แล้ว` : `ย้าย ${data!.name} ไปที่ “พนักงานที่ลาออกแล้ว” (ลิงก์ด้านล่างตาราง)`, "ok");
 }
 
 export async function setEmail(fd: FormData) {

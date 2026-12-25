@@ -21,7 +21,8 @@ function Stat({ label, value, tone = "" }: { label: string; value: string | numb
 export default async function Person({ searchParams }: { searchParams: { ym?: string; emp?: string } }) {
   const ym = /^\d{4}-\d{2}$/.test(searchParams.ym ?? "") ? searchParams.ym! : bkkDate().slice(0, 7);
   const { data: emps } = await db().from("employees").select("id,name,active").eq("is_test", false).order("name");
-  const list = (emps ?? []).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "th"));
+  // former employees are left out of the list, unless one was opened from the "former" page
+  const list = (emps ?? []).filter((e) => e.active || e.id === searchParams.emp).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "th"));
   const empId = searchParams.emp ?? list.find((e) => e.active)?.id;
   const { start, end } = monthBounds(ym);
   const year = Number(ym.slice(0, 4));
@@ -40,7 +41,7 @@ export default async function Person({ searchParams }: { searchParams: { ym?: st
     <div className="space-y-4">
       <form className="flex flex-wrap items-center gap-2 rounded-2xl bg-white p-3 shadow-sm">
         <select name="emp" defaultValue={empId} className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm">
-          {list.map((e) => <option key={e.id} value={e.id}>{e.name}{e.active ? "" : " (ปิดใช้งาน)"}</option>)}
+          {list.map((e) => <option key={e.id} value={e.id}>{e.name}{e.active ? "" : " (ลาออกแล้ว)"}</option>)}
         </select>
         <div className="flex items-center gap-1">
           <Link href={link(empId, shiftMonth(ym, -1))} className="rounded-lg border px-2 py-2 text-sm">‹</Link>

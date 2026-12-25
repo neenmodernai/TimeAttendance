@@ -4,6 +4,8 @@ import { periodReport, resolveRange, todayBoard } from "@/lib/report";
 import { hhmm, hrRows, hrSummary } from "@/lib/hr";
 import { bkkDate, bkkTime, thDate, thMonth } from "@/lib/time";
 import { DEPTS } from "@/lib/types";
+import { WhoIsOut } from "@/components/WhoIsOut";
+import { whoIsOut } from "@/lib/teamLeave";
 import { getLeaveTypes } from "@/lib/quota";
 
 const f1 = (n: number | null) => (n === null ? "-" : n.toFixed(1) + "%");
@@ -27,7 +29,9 @@ function Kpi({ title, value, sub, tone = "" }: { title: string; value: string; s
 
 export default async function Overview({ searchParams: sp }: { searchParams: { p?: string; from?: string; to?: string; dept?: string; s?: string } }) {
   const range = resolveRange(sp);
-  const [board, report, types] = await Promise.all([todayBoard(), periodReport(range.start, range.end), getLeaveTypes(undefined, true)]);
+  const today = bkkDate();
+  const [board, everyone, types, out] = await Promise.all([todayBoard(), periodReport(range.start, range.end), getLeaveTypes(undefined, true), whoIsOut(today, "")]);
+  const report = everyone.filter((r) => r.active); // former employees stay in the CSV only
   const tName = (c: string) => types.find((x) => x.code === c)?.name_th ?? c;
   const all = hrRows(report);
   const missing = board.filter((b) => b.state === "none");
@@ -49,8 +53,9 @@ export default async function Overview({ searchParams: sp }: { searchParams: { p
 
   return (
     <div className="space-y-5">
+      <WhoIsOut days={out} today={today} always />
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="font-bold">วันนี้ · {thDate(bkkDate())}</h2>
+        <h2 className="font-bold">วันนี้ · {thDate(today)}</h2>
         <div className="flex flex-wrap gap-2">
           {(["in", "late", "out", "leave", "none"] as const).map((s) => (
             <span key={s} className={`rounded-full px-3 py-1 text-sm font-semibold ${STATE[s][1]}`}>{STATE[s][0]} {board.filter((b) => b.state === s).length}</span>

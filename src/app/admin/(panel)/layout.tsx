@@ -13,7 +13,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const role = getRole();
   if (!role) redirect("/admin/login");
   const [{ count }, { count: changes }, requests] = await Promise.all([
-    db().from("leave_requests").select("id,employees!inner(is_test)", { count: "exact", head: true }).eq("employees.is_test", false).eq("status", "pending"),
+    db().from("leave_requests").select("id,employees!inner(is_test)", { count: "exact", head: true }).eq("employees.is_test", false).eq("employees.active", true).eq("status", "pending"),
     db().from("change_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     openCount(role === "owner" ? TEAM_KEYS : ["HR"], role === "owner"),
   ]);

@@ -9,7 +9,7 @@ export type DayRow = {
   gps_issues: number; missing_out: boolean; hours: number | null; in_min: number | null;
 };
 export type EmpSummary = {
-  id: string; name: string; dept: string | null;
+  id: string; name: string; dept: string | null; active: boolean;
   ok: number; late: number; norecord: number; leave_days: number;
   leave_by: Record<string, number>;  // approved leave days per leave type code
   gps_issues: number; missing_in: number; missing_out: number;
@@ -51,7 +51,7 @@ export async function periodReport(start: string, end: string, sb: SupabaseClien
   const today = bkkDate();
   const settings = await getSettings(sb);
   const [emps, punches, leaves] = await Promise.all([
-    sb.from("employees").select("id,name,dept,started_on,ended_on").eq("is_test", false).then((r) => r.data ?? []),
+    sb.from("employees").select("id,name,dept,active,started_on,ended_on").eq("is_test", false).then((r) => r.data ?? []),
     fetchAll<{ employee_id: string; kind: string; punched_at: string; work_date: string; gps_ok: boolean }>((a, b) =>
       sb.from("punches").select("employee_id,kind,punched_at,work_date,gps_ok")
         .gte("work_date", start).lte("work_date", end).order("punched_at").range(a, b)),
@@ -82,7 +82,7 @@ export async function periodReport(start: string, end: string, sb: SupabaseClien
   const rows: EmpSummary[] = [];
   for (const e of emps) {
     const s: EmpSummary = {
-      id: e.id, name: e.name, dept: e.dept, ok: 0, late: 0, norecord: 0, leave_days: 0, leave_by: {},
+      id: e.id, name: e.name, dept: e.dept, active: e.active, ok: 0, late: 0, norecord: 0, leave_days: 0, leave_by: {},
       gps_issues: 0, missing_in: 0, missing_out: 0, hours_sum: 0, hours_n: 0, in_min_sum: 0, in_n: 0, late_streak: 0, days: [],
     };
     for (const date of dates) {

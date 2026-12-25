@@ -1,14 +1,14 @@
 // src/app/api/leave/route.ts
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getEmployeeId } from "@/lib/session";
+import { currentEmployee } from "@/lib/me";
 import { addDays, bkkDate } from "@/lib/time";
 import { DEPTS } from "@/lib/types";
 import { notifyHr } from "@/lib/leave";
 import { fmtDays, getLeaveTypes, quotaFor } from "@/lib/quota";
 
 export async function POST(req: Request) {
-  const id = getEmployeeId();
+  const id = (await currentEmployee())?.id; // also refuses someone who has left but is still signed in
   if (!id) return NextResponse.json({ error: "กรุณาเข้าสู่ระบบใหม่" }, { status: 401 });
   const b = await req.json().catch(() => ({}));
   const today = bkkDate();

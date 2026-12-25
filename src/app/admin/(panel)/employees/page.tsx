@@ -15,15 +15,19 @@ function tenure(start: string) {
   return `${Math.floor(months / 12)} ปี ${months % 12} เดือน`;
 }
 
-export default async function Employees({ searchParams }: { searchParams: { e?: string; ok?: string } }) {
+export default async function Employees({ searchParams }: { searchParams: { e?: string; ok?: string; former?: string } }) {
   const today = bkkDate();
-  const { data } = await db().from("employees").select("id,name,dept,active,email,started_on,line_linked_at").eq("is_test", false).order("name");
-  const list = (data ?? []).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "th"));
+  const renderedAt = Date.now(); // new key on every load, so a saved PIN never stays visible in its box
+  const { data } = await db().from("employees").select("id,name,dept,active,email,started_on,ended_on,line_linked_at").eq("is_test", false).order("name");
+  const former = searchParams.former === "1";
+  const formerCount = (data ?? []).filter((e) => !e.active).length;
+  const list = (data ?? []).filter((e) => e.active !== former).sort((a, b) => a.name.localeCompare(b.name, "th"));
   return (
     <div className="space-y-6">
       {searchParams.e && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{searchParams.e}</p>}
       {searchParams.ok && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{searchParams.ok}</p>}
 
+      {former ? <h1 className="text-lg font-bold">พนักงานที่ลาออกแล้ว</h1> : <>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">เพิ่มพนักงาน</h2>
         <form action={addEmployee} className="flex flex-wrap gap-2">
@@ -38,9 +42,10 @@ export default async function Employees({ searchParams }: { searchParams: { e?: 
       <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
         “วันเริ่มงาน” ใช้คำนวณสิทธิ์ลาตามอายุงาน — ของเดิมในระบบเป็นวันที่ลงเวลาครั้งแรกในระบบเก่า (ต.ค. 68 เป็นต้นไป) ไม่ใช่วันเริ่มงานจริง กรุณาแก้ให้ตรงกับวันเริ่มงานจริงของแต่ละคน
       </p>
+      </>}
       <section className="overflow-x-auto rounded-2xl bg-white shadow-sm">
         <table className="w-full min-w-[960px] text-sm">
-          <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">ชื่อ</th><th>แผนก</th><th>วันเริ่มงาน (อายุงาน)</th><th>อีเมล (รับแจ้งเตือน)</th><th>รีเซ็ต PIN</th><th></th></tr></thead>
+          <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">ชื่อ</th><th>แผนก</th><th>วันเริ่มงาน (อายุงาน)</th><th>อีเมล (รับแจ้งเตือน)</th><th>{former ? "ประวัติ" : "รีเซ็ต PIN"}</th><th></th></tr></thead>
           <tbody className="divide-y">
             {list.map((e) => (
               <tr key={e.id} className={e.active ? "" : "text-slate-400"}>
@@ -51,7 +56,7 @@ export default async function Employees({ searchParams }: { searchParams: { e?: 
                     <input type="date" name="started_on" defaultValue={e.started_on ?? ""} max={today} className={`${box} w-36 py-1`} />
                     <button className="rounded-lg border px-2 text-xs">บันทึก</button>
                   </form>
-                  <span className="text-[11px] text-slate-400">{e.started_on ? `ทำงานมาแล้ว ${tenure(e.started_on)}` : "ยังไม่ระบุ"}</span>
+                  <span className="text-[11px] text-slate-400">{e.started_on ? `ทำงานมาแล้ว ${tenure(e.started_on)}` : "ยังไม่ระบุ"}{e.ended_on && ` · ออก ${e.ended_on}`}</span>
                 </td>
                 <td>
                   <form action={setEmail} className="flex gap-1">
@@ -61,16 +66,18 @@ export default async function Employees({ searchParams }: { searchParams: { e?: 
                   </form>
                 </td>
                 <td>
-                  <form action={resetPin} className="flex gap-1">
+                  {former ? <Link href={`/admin/report?emp=${e.id}&ym=${(e.ended_on ?? today).slice(0, 7)}`} className="text-xs text-indigo-700 underline">ดูประวัติ</Link> : (
+                  <form key={`pin-${renderedAt}`} action={resetPin} className="flex gap-1">
                     <input type="hidden" name="id" value={e.id} />
-                    <input name="pin" placeholder="PIN ใหม่" inputMode="numeric" className={`${box} w-24 py-1`} />
+                    <input name="pin" placeholder="PIN ใหม่" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{3,6}" title="ตัวเลข 3–6 หลัก" required aria-label={`PIN ใหม่ของ ${e.name}`} className={`${box} w-24 py-1`} />
                     <button className="rounded-lg border px-2 text-xs">บันทึก</button>
                   </form>
+                  )}
                 </td>
                 <td>
                   <form action={toggleActive}>
                     <input type="hidden" name="id" value={e.id} /><input type="hidden" name="activate" value={e.active ? "0" : "1"} />
-                    <button className="text-xs underline">{e.active ? "ปิดการใช้งาน" : "เปิดใช้งานอีกครั้ง"}</button>
+                    <button className="text-xs underline">{e.active ? "ลาออก / ปิดการใช้งาน" : "เปิดใช้งานอีกครั้ง"}</button>
                   </form>
                   {!e.active && <Link href={`/admin/employees/delete?id=${e.id}`} className="mt-1 block text-xs text-red-600 underline">ลบถาวร…</Link>}
                 </td>
@@ -79,7 +86,8 @@ export default async function Employees({ searchParams }: { searchParams: { e?: 
           </tbody>
         </table>
       </section>
-
+      {former ? <Link href="/admin/employees" className="inline-block text-sm text-indigo-700 underline">← พนักงานปัจจุบัน</Link>
+        : formerCount > 0 && <Link href="/admin/employees?former=1" className="inline-block text-xs text-slate-500 underline">พนักงานที่ลาออกแล้ว ({formerCount})</Link>}
     </div>
   );
 }
