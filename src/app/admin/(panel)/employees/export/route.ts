@@ -2,7 +2,7 @@
 // Full history of one employee (punches + leave) as CSV, e.g. to keep before a permanent delete.
 import { db } from "@/lib/db";
 import { getLeaveTypes } from "@/lib/quota";
-import { isAdmin } from "@/lib/session";
+import { currentAccess } from "@/lib/access";
 import { bkkTime } from "@/lib/time";
 import { KIND_TH, Kind, STATUS_TH, LeaveStatus } from "@/lib/types";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 const q = (v: string | number | null | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export async function GET(req: Request) {
-  if (!isAdmin()) return new Response("unauthorized", { status: 401 });
+  if (!(await currentAccess())?.can("employees")) return new Response("unauthorized", { status: 401 });
   const id = new URL(req.url).searchParams.get("id") ?? "";
   const sb = db();
   const { data: emp } = await sb.from("employees").select("name,dept").eq("id", id).maybeSingle();

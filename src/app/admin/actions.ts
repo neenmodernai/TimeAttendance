@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db, getSettings } from "@/lib/db";
 import { hashPin, validPin, verifyPin } from "@/lib/pin";
-import { clearSession, getRole, isAdmin, isOwner, roleForPassword, setSession } from "@/lib/session";
+import { allow, checkPassword } from "@/lib/access";
+import { homeOf, permsOf } from "@/lib/roles";
+import { clearSession, setSession } from "@/lib/session";
 import { decideChange as decideChangeLib, newTypeCode, submitChange } from "@/lib/changes";
 import { applyDecision } from "@/lib/leave";
 import { bkkDate } from "@/lib/time";
@@ -14,31 +16,30 @@ import { NOTIFY } from "@/lib/notify";
 
 const back = (path: string, msg: string, key: "e" | "ok" = "e") => redirect(`${path}?${key}=${encodeURIComponent(msg)}`);
 
-function guard() { if (!isAdmin()) redirect("/admin/login"); }
-
 export async function adminLogin(fd: FormData) {
-  const role = roleForPassword(String(fd.get("password") ?? ""));
-  if (!role) {
+  const hit = await checkPassword(String(fd.get("password") ?? ""));
+  if (!hit) {
     await new Promise((r) => setTimeout(r, 1000)); // slow down guessing
     redirect("/admin/login?e=1");
   }
-  setSession("admin", role, 0.5); // 12 hours
-  redirect("/admin");
+  setSession("admin", hit.role, 0.5, hit.version); // 12 hours
+  const { data } = await db().from("admin_access").select("perms").eq("role", hit.role).maybeSingle();
+  redirect(homeOf(permsOf(hit.role, data?.perms)));
 }
 
 export async function adminLogout() { clearSession("admin"); redirect("/admin/login"); }
 
 export async function decideLeave(fd: FormData) {
-  guard();
+  const me = await allow("leaves");
   const decision = fd.get("decision");
   if (decision !== "approved" && decision !== "denied" && decision !== "pending") return;
-  await applyDecision(String(fd.get("id")), decision, getRole() ?? "hr");
+  await applyDecision(String(fd.get("id")), decision, me.role);
   revalidatePath("/admin", "layout");
 }
 
 /** HR can correct the type of a single request directly (no owner approval needed). */
 export async function changeLeaveType(fd: FormData) {
-  guard();
+  await allow("leaves");
   const id = String(fd.get("id")), type = String(fd.get("leave_type"));
   const sb = db();
   if (!(await getLeaveTypes(sb, true)).some((t) => t.code === type)) return;
@@ -55,7 +56,7 @@ export async function changeLeaveType(fd: FormData) {
 
 /** Hire date = start of service, used for seniority leave tiers. HR sets it directly. */
 export async function setStartDate(fd: FormData) {
-  guard();
+  await allow("employees");
   const d = String(fd.get("started_on") ?? "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < "1970-01-01" || d > bkkDate()) back("/admin/employees", "วันเริ่มงานไม่ถูกต้อง");
   await db().from("employees").update({ started_on: d }).eq("id", String(fd.get("id")));
@@ -63,7 +64,7 @@ export async function setStartDate(fd: FormData) {
 }
 
 export async function addEmployee(fd: FormData) {
-  guard();
+  await allow("employees");
   const name = String(fd.get("name") ?? "").replace(/\s+/g, " ").trim();
   const pin = String(fd.get("pin") ?? "");
   const dept = String(fd.get("dept") ?? "");
@@ -78,7 +79,7 @@ export async function addEmployee(fd: FormData) {
 }
 
 export async function resetPin(fd: FormData) {
-  guard();
+  await allow("employees");
   const page = "/admin/employees";
   const pin = String(fd.get("pin") ?? "").trim(), id = String(fd.get("id") ?? ""), sb = db();
   if (!validPin(pin)) back(page, "PIN ต้องเป็นตัวเลข 3–6 หลัก — ยังไม่ได้เปลี่ยน PIN");
@@ -91,7 +92,7 @@ export async function resetPin(fd: FormData) {
 }
 
 export async function toggleActive(fd: FormData) {
-  guard();
+  await allow("employees");
   const activate = fd.get("activate") === "1";
   const { data, error } = await db().from("employees").update({ active: activate, ended_on: activate ? null : bkkDate() }).eq("id", String(fd.get("id"))).select("name").maybeSingle();
   revalidatePath("/admin", "layout");
@@ -100,7 +101,7 @@ export async function toggleActive(fd: FormData) {
 }
 
 export async function setEmail(fd: FormData) {
-  guard();
+  await allow("employees");
   const email = String(fd.get("email") ?? "").trim().toLowerCase();
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) redirect("/admin/employees?e=" + encodeURIComponent("รูปแบบอีเมลไม่ถูกต้อง"));
   await db().from("employees").update({ email: email || null }).eq("id", String(fd.get("id")));
@@ -108,14 +109,15 @@ export async function setEmail(fd: FormData) {
 }
 
 export async function saveSettings(fd: FormData) {
-  guard();
+  const me = await allow("settings");
   const late = String(fd.get("late_from") ?? "");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(late)) redirect("/admin/settings?e=" + encodeURIComponent("เวลาไม่ถูกต้อง"));
   const days = [1, 2, 3, 4, 5, 6, 7].filter((d) => fd.get(`d${d}`) === "on");
   const holidays = String(fd.get("holidays") ?? "").split(/[\s,]+/).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   await db().from("settings").upsert([
     { key: "late_from", value: late }, { key: "work_days", value: days }, { key: "holidays", value: [...new Set(holidays)].sort() },
-    { key: "hr_email", value: String(fd.get("hr_email") ?? "").trim() },
+    // HR's password-reset link goes to this address, so other teams cannot change it
+    ...(me.owner || me.role === "hr" ? [{ key: "hr_email", value: String(fd.get("hr_email") ?? "").trim() }] : []),
   ]);
   revalidatePath("/admin", "layout");
   redirect("/admin/settings?ok=1");
@@ -131,8 +133,8 @@ const numOrNull = (v: FormDataEntryValue | null) => {
 };
 
 export async function saveLeaveType(fd: FormData) {
-  guard();
-  const role = getRole()!;
+  const me = await allow("policy");
+  const role = me.role;
   const sb = db();
   const all = await getLeaveTypes(sb, true);
   const code = String(fd.get("code") ?? "").trim() || newTypeCode();
@@ -163,8 +165,8 @@ export async function saveLeaveType(fd: FormData) {
 }
 
 export async function saveEmployeeQuota(fd: FormData) {
-  guard();
-  const role = getRole()!;
+  const me = await allow("policy");
+  const role = me.role;
   const sb = db();
   const employee_id = String(fd.get("employee_id") ?? ""), leave_type = String(fd.get("leave_type") ?? "");
   const annual_days = numOrNull(fd.get("annual_days"));
@@ -186,8 +188,7 @@ export async function saveEmployeeQuota(fd: FormData) {
 }
 
 export async function decideChange(fd: FormData) {
-  guard();
-  if (!isOwner()) back("/admin/approvals", "เฉพาะเจ้าของเท่านั้นที่อนุมัติได้");
+  await allow("owner");
   const decision = fd.get("decision") === "approved" ? "approved" : "rejected";
   const r = await decideChangeLib(String(fd.get("id")), decision, "owner", String(fd.get("note") ?? "").trim() || null);
   revalidatePath("/admin", "layout");
@@ -197,16 +198,16 @@ export async function decideChange(fd: FormData) {
 
 /** Cancel an HR request that is still pending (HR or owner). */
 export async function cancelChange(fd: FormData) {
-  guard();
-  await db().from("change_requests").update({ status: "rejected", decided_at: new Date().toISOString(), decided_by: getRole(), owner_note: "ยกเลิกโดยผู้ส่ง" })
+  const me = await allow("policy");
+  await db().from("change_requests").update({ status: "rejected", decided_at: new Date().toISOString(), decided_by: me.role, owner_note: "ยกเลิกโดยผู้ส่ง" })
     .eq("id", String(fd.get("id"))).eq("status", "pending");
   revalidatePath("/admin", "layout");
 }
 
 /** Notification switches. HR and owner can change them; only the owner can switch off the owner's own alert. */
 export async function saveNotifications(fd: FormData) {
-  guard();
-  const owner = isOwner();
+  const me = await allow("settings");
+  const owner = me.owner;
   const sb = db();
   const current = (await getSettings(sb)).notify;
   const next = { ...current };
@@ -224,7 +225,7 @@ export async function saveNotifications(fd: FormData) {
 
 /** Permanently delete a switched-off employee and all their records. HR -> owner approval, owner -> immediate. */
 export async function deleteEmployee(fd: FormData) {
-  guard();
+  const me = await allow("employees");
   const id = String(fd.get("id") ?? "");
   const page = `/admin/employees/delete?id=${encodeURIComponent(id)}&`;
   const sb = db();
@@ -241,7 +242,7 @@ export async function deleteEmployee(fd: FormData) {
     sb.from("leave_requests").select("id", { count: "exact", head: true }).eq("employee_id", id),
   ]);
   const r = await submitChange("delete_employee",
-    { employee_id: id, employee_name: emp!.name, punches: punches ?? 0, leaves: leaves ?? 0, ended_on: emp!.ended_on }, getRole()!, sb);
+    { employee_id: id, employee_name: emp!.name, punches: punches ?? 0, leaves: leaves ?? 0, ended_on: emp!.ended_on }, me.role, sb);
   if (!r.ok) redirect(page + "e=" + encodeURIComponent("ลบไม่สำเร็จ: " + r.error));
   revalidatePath("/admin", "layout");
   back("/admin/employees", r.applied ? `ลบ ${emp!.name} ถาวรแล้ว` : `ส่งคำขอลบ ${emp!.name} ให้เจ้าของอนุมัติแล้ว`, "ok");

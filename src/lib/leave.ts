@@ -21,7 +21,7 @@ export const leaveName = (l: Pick<LeaveRow, "leave_type" | "leave_types">) => l.
 
 /** Who made a decision, in words. */
 export const DECIDED_BY: Record<string, string> = {
-  hr: "HR (หน้าเว็บ)", admin: "HR (หน้าเว็บ)", owner: "เจ้าของ (หน้าเว็บ)", "hr-email": "HR (ปุ่มในอีเมล)", legacy: "ระบบเดิม",
+  hr: "HR (หน้าเว็บ)", admin: "HR (หน้าเว็บ)", owner: "เจ้าของ (หน้าเว็บ)", acc: "บัญชี (หน้าเว็บ)", mgmt: "ผู้บริหาร (หน้าเว็บ)", "hr-email": "HR (ปุ่มในอีเมล)", legacy: "ระบบเดิม",
 };
 
 /** "used 2 + pending 1 / 3 days" line for the request's type and year. */

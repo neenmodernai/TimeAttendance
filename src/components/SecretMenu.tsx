@@ -90,7 +90,7 @@ export function SecretMenu() {
         {admin === null && <p className="text-sm text-slate-400">กำลังตรวจสอบ…</p>}
         {admin === false && (
           <div className="space-y-2">
-            <p className="text-sm text-slate-500">เมนูนี้สำหรับเจ้าของระบบเท่านั้น ใส่รหัสเจ้าของ (OWNER_PASSWORD)</p>
+            <p className="text-sm text-slate-500">เมนูนี้สำหรับเจ้าของระบบเท่านั้น ใส่รหัสผ่านเจ้าของ</p>
             <input type="password" className={box} value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && login()} />
             {err && <p className="text-xs text-red-600">{err}</p>}
             <button className={btn} onClick={login}>เข้าสู่ระบบ</button>

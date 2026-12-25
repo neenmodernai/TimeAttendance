@@ -5,7 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { db, getSettings } from "./db";
 import { appUrl, btn, esc, sendMail, wrap } from "./mail";
 import { fmtDays, LeaveTypeRow, tiersText } from "./quota";
-import { makeToken, readToken, Role } from "./session";
+import { Role, ROLE_LABEL } from "./roles";
+import { makeToken, readToken } from "./session";
 
 export type LeaveTypePayload = Omit<LeaveTypeRow, never> & { before?: LeaveTypeRow | null };
 export type QuotaPayload = { employee_id: string; employee_name: string; leave_type: string; type_name: string; annual_days: number | null; before?: number | null };
@@ -84,13 +85,13 @@ export async function submitChange(kind: ChangeKind, payload: Payload, role: Rol
     await sb.from("change_requests").insert({ kind, payload, summary, requested_by: "owner", status: "approved", decided_at: new Date().toISOString(), decided_by: "owner" });
     return { ok: true as const, applied: true, summary };
   }
-  const { data, error } = await sb.from("change_requests").insert({ kind, payload, summary, requested_by: "hr" }).select("id").single();
+  const { data, error } = await sb.from("change_requests").insert({ kind, payload, summary, requested_by: role }).select("id").single();
   if (error) return { ok: false as const, error: error.message };
   const to = process.env.OWNER_EMAIL;
   if (to && (await getSettings(sb)).notify.change_to_owner) {
     const link = `${appUrl()}/owner/change/${changeToken(data.id)}`;
     await sendMail(to, `[รออนุมัติ] ${summary.length > 90 ? summary.slice(0, 88) + "…" : summary}`, wrap(`
-      <h2 style="margin:0 0 8px">HR ขอเปลี่ยนแปลง รอคุณอนุมัติ</h2>
+      <h2 style="margin:0 0 8px">${ROLE_LABEL[role]} ขอเปลี่ยนแปลง รอคุณอนุมัติ</h2>
       <p style="font-size:15px">${esc(summary)}</p>
       ${btn(`${link}?d=approved`, "✓ อนุมัติ", "#16a34a")}${btn(`${link}?d=rejected`, "✗ ไม่อนุมัติ", "#dc2626")}
       <p style="font-size:12px;color:#94a3b8">ลิงก์ใช้ได้ 14 วัน · หรือดูที่ ${esc(appUrl())}/admin/approvals</p>`));

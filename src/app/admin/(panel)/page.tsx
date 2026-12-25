@@ -1,4 +1,5 @@
 // src/app/admin/(panel)/page.tsx
+import { allow } from "@/lib/access";
 import Link from "next/link";
 import { periodReport, resolveRange, todayBoard } from "@/lib/report";
 import { hhmm, hrRows, hrSummary } from "@/lib/hr";
@@ -28,6 +29,7 @@ function Kpi({ title, value, sub, tone = "" }: { title: string; value: string; s
 }
 
 export default async function Overview({ searchParams: sp }: { searchParams: { p?: string; from?: string; to?: string; dept?: string; s?: string } }) {
+  const me = await allow("overview");
   const range = resolveRange(sp);
   const today = bkkDate();
   const [board, everyone, types, out] = await Promise.all([todayBoard(), periodReport(range.start, range.end), getLeaveTypes(undefined, true), whoIsOut(today, "")]);

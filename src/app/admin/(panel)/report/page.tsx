@@ -1,4 +1,5 @@
 // src/app/admin/(panel)/report/page.tsx
+import { allow } from "@/lib/access";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { hhmm, hrRows } from "@/lib/hr";
@@ -19,6 +20,7 @@ function Stat({ label, value, tone = "" }: { label: string; value: string | numb
 }
 
 export default async function Person({ searchParams }: { searchParams: { ym?: string; emp?: string } }) {
+  const me = await allow("overview");
   const ym = /^\d{4}-\d{2}$/.test(searchParams.ym ?? "") ? searchParams.ym! : bkkDate().slice(0, 7);
   const { data: emps } = await db().from("employees").select("id,name,active").eq("is_test", false).order("name");
   // former employees are left out of the list, unless one was opened from the "former" page

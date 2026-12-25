@@ -80,6 +80,7 @@ export function TeamInbox({ scope, onChange }: { scope: "staff" | "admin"; onCha
   const live = pick(d.open), closed = pick(d.closed);
   return (
     <div className="space-y-4">
+      {scope === "staff" && <a href="/admin" className="block text-right text-sm text-indigo-700 underline">หน้าจัดการของฝ่าย (ใช้รหัสผ่านฝ่าย)</a>}
       {d.teams.length > 1 && (
         <div className="flex flex-wrap gap-2">
           {(["", ...d.teams] as const).map((t) => (

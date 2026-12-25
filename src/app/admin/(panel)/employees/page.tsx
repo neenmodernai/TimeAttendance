@@ -1,4 +1,5 @@
 // src/app/admin/(panel)/employees/page.tsx
+import { allow } from "@/lib/access";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { DEPTS } from "@/lib/types";
@@ -16,6 +17,7 @@ function tenure(start: string) {
 }
 
 export default async function Employees({ searchParams }: { searchParams: { e?: string; ok?: string; former?: string } }) {
+  const me = await allow("employees");
   const today = bkkDate();
   const renderedAt = Date.now(); // new key on every load, so a saved PIN never stays visible in its box
   const { data } = await db().from("employees").select("id,name,dept,active,email,started_on,ended_on,line_linked_at").eq("is_test", false).order("name");

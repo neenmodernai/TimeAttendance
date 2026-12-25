@@ -1,8 +1,8 @@
 // src/app/admin/(panel)/leave-types/page.tsx
+import { allow } from "@/lib/access";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { fmtDays, getLeaveTypes, quotaAll, Tier, tiersText } from "@/lib/quota";
-import { getRole } from "@/lib/session";
 import { bkkDate } from "@/lib/time";
 import { cancelChange, saveEmployeeQuota, saveLeaveType } from "../../actions";
 
@@ -24,7 +24,8 @@ function TierRows({ tiers }: { tiers: Tier[] | null }) {
 }
 
 export default async function LeaveTypes({ searchParams }: { searchParams: { e?: string; ok?: string; y?: string } }) {
-  const owner = getRole() === "owner";
+  const me = await allow("policy");
+  const owner = me.owner;
   const thisYear = Number(bkkDate().slice(0, 4));
   const year = /^\d{4}$/.test(searchParams.y ?? "") ? Number(searchParams.y) : thisYear;
   const sb = db();

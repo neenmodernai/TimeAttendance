@@ -8,18 +8,17 @@ import { downloadSheet, parseEquipment, replaceEquipment } from "@/lib/equipment
 import { listProjects } from "@/lib/kaneo";
 import { getTypes, KaneoMap } from "@/lib/requests";
 import { FIELD_KEYS, FieldRules, Team, TEAM_KEYS, URGENCY } from "@/lib/requestDefs";
-import { getRole, isAdmin, isOwner } from "@/lib/session";
+import { allow } from "@/lib/access";
 
 const go = (path: string, key: "e" | "ok", msg: string): never => { revalidatePath("/admin", "layout"); redirect(`${path}${path.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(msg)}`); };
-const guard = () => { if (!isAdmin()) redirect("/admin/login"); };
 const CONNECT = "/admin/connect";
 
-/** HR edits HR topics; the owner edits every team's topics. */
+/** Each team edits its own topics; the owner edits every team's. */
 export async function saveRequestType(fd: FormData) {
-  guard();
+  const me = await allow("request_types");
   const text = (k: string, n: number) => String(fd.get(k) ?? "").replace(/\s+/g, " ").trim().slice(0, n);
   const team = TEAM_KEYS.find((t) => t === fd.get("team"));
-  if (!team || (getRole() !== "owner" && team !== "HR")) return go("/admin/request-types", "e", "ไม่มีสิทธิ์แก้หัวข้อของฝ่ายนี้");
+  if (!team || !me.teams.includes(team)) return go("/admin/request-types", "e", "ไม่มีสิทธิ์แก้หัวข้อของฝ่ายนี้");
   const page = `/admin/request-types?team=${team}`;
   const all = await getTypes(undefined, true), code = text("code", 20);
   const before = all.find((t) => t.code === code);
@@ -38,21 +37,52 @@ export async function saveRequestType(fd: FormData) {
   return error ? go(page, "e", "บันทึกไม่สำเร็จ: " + error.message) : go(page, "ok", `บันทึก “${name}” แล้ว`);
 }
 
+/** Delete, move up/down inside its category, or rename a whole category. Old requests keep their own title. */
+export async function editTopics(fd: FormData) {
+  const me = await allow("request_types");
+  const team = TEAM_KEYS.find((t) => t === fd.get("team"));
+  if (!team || !me.teams.includes(team)) return go("/admin/request-types", "e", "ไม่มีสิทธิ์แก้หัวข้อของฝ่ายนี้");
+  const page = `/admin/request-types?team=${team}`, sb = db(), what = String(fd.get("do"));
+  const list = (await getTypes(sb, true)).filter((t) => t.team === team);
+  if (what === "rename") {
+    const from = String(fd.get("category")), to = String(fd.get("to") ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!to || !list.some((t) => t.category === from)) return go(page, "e", "กรุณาใส่ชื่อหมวด");
+    const { error } = await sb.from("request_types").update({ category: to }).eq("team", team).eq("category", from);
+    return error ? go(page, "e", error.message) : go(page, "ok", `เปลี่ยนชื่อหมวดเป็น “${to}” แล้ว`);
+  }
+  const i = list.findIndex((t) => t.code === fd.get("code"));
+  if (i < 0) return go(page, "e", "ไม่พบหัวข้อนี้");
+  if (what === "delete") {
+    const { error } = await sb.from("request_types").delete().eq("code", list[i].code).eq("team", team);
+    return error ? go(page, "e", error.message) : go(page, "ok", `ลบ “${list[i].name}” แล้ว คำขอเดิมยังอยู่ครบ`);
+  }
+  // move: swap with the neighbour in the same category, then renumber what changed
+  const step = what === "up" ? -1 : 1;
+  let j = i + step;
+  while (list[j] && list[j].category !== list[i].category) j += step;
+  if (!list[j]) return go(page, "ok", "อยู่ตำแหน่งสุดท้ายแล้ว");
+  const base = Math.min(...list.map((t) => t.sort));
+  const next = [...list]; [next[i], next[j]] = [next[j], next[i]];
+  const moved = next.map((t, n) => ({ ...t, sort: base + n * 10 })).filter((t) => list.find((x) => x.code === t.code)!.sort !== t.sort);
+  const { error } = await sb.from("request_types").upsert(moved, { onConflict: "code" });
+  return error ? go(page, "e", error.message) : go(page, "ok", `ย้าย “${list[i].name}” แล้ว`);
+}
+
 export async function syncEquipment() {
-  guard();
+  await allow("equipment");
   const csv = await downloadSheet();
   if (!csv) return go(CONNECT, "e", "อ่านชีตไม่ได้ เพราะชีตยังไม่ได้แชร์แบบ “ทุกคนที่มีลิงก์ดูได้” ใช้วิธีวางข้อมูลด้านล่างแทนได้");
   const r = await replaceEquipment(parseEquipment(csv));
   return go(CONNECT, r.ok ? "ok" : "e", r.msg);
 }
 export async function pasteEquipment(fd: FormData) {
-  guard();
+  await allow("equipment");
   const r = await replaceEquipment(parseEquipment(String(fd.get("text") ?? "").slice(0, 400_000)));
   return go(CONNECT, r.ok ? "ok" : "e", r.msg);
 }
 
 export async function saveTeams(fd: FormData) {
-  if (!isOwner()) redirect("/admin/login");
+  await allow("owner");
   const sb = db();
   const { data: emps } = await sb.from("employees").select("id").eq("active", true).eq("is_test", false);
   const ok = new Set((emps ?? []).map((e) => e.id as string));
@@ -65,7 +95,7 @@ export async function saveTeams(fd: FormData) {
 }
 
 export async function saveKaneoMap(fd: FormData) {
-  if (!isOwner()) redirect("/admin/login");
+  await allow("owner");
   let list: Awaited<ReturnType<typeof listProjects>>;
   try { list = await listProjects(); } catch (e) { return go(CONNECT, "e", e instanceof Error ? e.message : String(e)); }
   const map: KaneoMap = {};

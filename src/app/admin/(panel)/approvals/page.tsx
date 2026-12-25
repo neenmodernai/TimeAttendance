@@ -1,7 +1,8 @@
 // src/app/admin/(panel)/approvals/page.tsx
+import { Role, ROLE_LABEL } from "@/lib/roles";
+import { allow } from "@/lib/access";
 import { db } from "@/lib/db";
 import type { ChangeRow } from "@/lib/changes";
-import { getRole } from "@/lib/session";
 import { bkkTime, bkkDate, thDate } from "@/lib/time";
 import { cancelChange, decideChange } from "../../actions";
 
@@ -9,12 +10,13 @@ const when = (iso: string) => `${thDate(bkkDate(iso))} ${bkkTime(iso)}`;
 const BADGE = { pending: ["รออนุมัติ", "bg-amber-100 text-amber-700"], approved: ["อนุมัติแล้ว", "bg-green-100 text-green-700"], rejected: ["ไม่อนุมัติ", "bg-red-100 text-red-600"] } as const;
 
 export default async function Approvals({ searchParams }: { searchParams: { e?: string; ok?: string } }) {
-  const owner = getRole() === "owner";
+  const me = await allow("policy");
+  const owner = me.owner;
   const [pending, done] = await Promise.all([
     db().from("change_requests").select("*").eq("status", "pending").order("created_at").then((r) => (r.data ?? []) as ChangeRow[]),
     db().from("change_requests").select("*").neq("status", "pending").order("decided_at", { ascending: false }).limit(30).then((r) => (r.data ?? []) as ChangeRow[]),
   ]);
-  const who = (r: string) => (r === "owner" ? "เจ้าของ" : "HR");
+  const who = (r: string) => ROLE_LABEL[r as Role] ?? r;
   return (
     <div className="space-y-5">
       {searchParams.e && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600">{searchParams.e}</p>}

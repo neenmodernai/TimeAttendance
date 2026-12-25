@@ -1,16 +1,17 @@
 // src/app/admin/(panel)/employees/delete/page.tsx
+import { allow } from "@/lib/access";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { getRole } from "@/lib/session";
 import { thDate } from "@/lib/time";
 import { deleteEmployee } from "../../../actions";
 
 export default async function DeleteEmployee({ searchParams }: { searchParams: { id?: string; e?: string } }) {
+  const me = await allow("employees");
   const id = searchParams.id ?? "";
   const sb = db();
   const { data: emp } = await sb.from("employees").select("id,name,dept,active,started_on,ended_on").eq("id", id).maybeSingle();
   if (!emp) return <p className="rounded-2xl bg-white p-4 shadow-sm">ไม่พบพนักงาน · <Link className="underline" href="/admin/employees">กลับ</Link></p>;
-  const owner = getRole() === "owner";
+  const owner = me.owner;
   const [{ count: punches }, { count: leaves }, { data: first }, { data: last }, { count: pending }] = await Promise.all([
     sb.from("punches").select("id", { count: "exact", head: true }).eq("employee_id", id),
     sb.from("leave_requests").select("id", { count: "exact", head: true }).eq("employee_id", id),

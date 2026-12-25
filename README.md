@@ -4,7 +4,7 @@
 Replaces Google Form + Apps Script + Sheets. Staff UI at `/`, admin at `/admin`.
 
 ## 1. Supabase (once)
-1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`, then `005_owner_summary.sql`, then `006_leave_tiers.sql`, then `007_requests_line_test.sql`.
+1. Create a project. Dashboard → **SQL Editor** → run `supabase/migrations/001_init.sql`, then `002_hr_features.sql`, then `003_leave_quotas_owner.sql`, then `004_notifications_delete.sql`, then `005_owner_summary.sql`, then `006_leave_tiers.sql`, then `007_requests_line_test.sql`, then `008_roles_passwords.sql`.
 2. Project Settings → API: copy the **Project URL** and the **service_role** key (server only!).
 
 ## 2. Local setup + import your old data
@@ -78,3 +78,9 @@ Expected: an error like `permission denied for table employees` (not rows, not e
 - **LINE:** set `LINE_CHANNEL_ACCESS_TOKEN` + `LINE_CHANNEL_SECRET`, webhook `APP_URL/api/line/webhook`. Staff link themselves with a one-time code. Messages that are not a code are ignored. Staff guide: `/guide`.
 - **Equipment list:** `/admin/connect` → pull from the sheet (needs link sharing; address in `settings.equipment_sheet_url`) or paste it.
 - **Test mode:** © footer ×3 → เข้าเป็นพนักงานทดสอบ. The test employee is hidden from the login list, reports and reminders, and its emails go to `OWNER_EMAIL`.
+
+## Passwords and roles (v4.1)
+- Four admin roles: owner, HR, ACC, Management. Each has its own password for `/admin`; the owner sets what each may do at `/admin/access`. Defaults are in `src/lib/roles.ts`.
+- **Change a password:** `/admin/access`. **Forgot it:** `/admin/login` → ลืมรหัสผ่าน sends a one-time link (30 min) to `OWNER_EMAIL` or the HR email. ACC and Management: the owner sets a new one.
+- Once a password is set in the app, `OWNER_PASSWORD` / `ADMIN_PASSWORD` in Vercel are no longer used for that role. Changing a password signs that role out everywhere.
+- **Emergency (owner locked out, email not working):** in the Supabase SQL Editor run `update admin_access set password_hash = null, version = version + 1 where role = 'owner';` The password from Vercel (`OWNER_PASSWORD`) then works again.

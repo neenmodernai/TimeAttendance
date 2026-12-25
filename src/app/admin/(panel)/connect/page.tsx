@@ -1,4 +1,5 @@
 // src/app/admin/(panel)/connect/page.tsx
+import { allow } from "@/lib/access";
 import { db } from "@/lib/db";
 import { sheetUrl } from "@/lib/equipment";
 import { kaneoConfigured, listProjects } from "@/lib/kaneo";
@@ -6,7 +7,6 @@ import { lineStatus } from "@/lib/line";
 import { appUrl } from "@/lib/mail";
 import { getKaneoMap } from "@/lib/requests";
 import { TEAM_KEYS, TEAMS } from "@/lib/requestDefs";
-import { isOwner } from "@/lib/session";
 import { thDateTime } from "@/lib/time";
 import { pasteEquipment, saveKaneoMap, saveTeams, syncEquipment } from "../../requestActions";
 
@@ -14,7 +14,8 @@ const card = "space-y-3 rounded-2xl bg-white p-4 text-sm shadow-sm";
 const main = "rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white";
 
 export default async function Connect({ searchParams }: { searchParams: { e?: string; ok?: string } }) {
-  const owner = isOwner(), sb = db();
+  const me = await allow("equipment");
+  const owner = me.owner, sb = db();
   const [eq, emps, members, line, map, sheet, projects] = await Promise.all([
     sb.from("equipment").select("code,updated_at", { count: "exact" }).order("updated_at", { ascending: false }).limit(1),
     sb.from("employees").select("id,name,dept,line_linked_at").eq("active", true).eq("is_test", false).then((r) => (r.data ?? []).sort((a, b) => a.name.localeCompare(b.name, "th"))),

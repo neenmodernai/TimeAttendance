@@ -6,7 +6,8 @@ import { hashPin, validPin } from "@/lib/pin";
 import { runReminders } from "@/lib/reminders";
 import { removeFiles } from "@/lib/changes";
 import { maybeSendOwnerSummary } from "@/lib/summary";
-import { getRole, isOwner, roleForPassword, setSession } from "@/lib/session";
+import { checkPassword, currentAccess } from "@/lib/access";
+import { setSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 const mask = (e: string) => e.replace(/^(.).*(@.*)$/, "$1***$2");
@@ -16,16 +17,17 @@ export async function POST(req: Request) {
   const no = NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   // The developer menu is owner-only: the HR password does not open it.
-  if (b.action === "whoami") return NextResponse.json({ owner: isOwner(), role: getRole() });
+  if (b.action === "whoami") { const a = await currentAccess(); return NextResponse.json({ owner: !!a?.owner, role: a?.role ?? null }); }
   if (b.action === "login") {
-    if (roleForPassword(String(b.password ?? "")) !== "owner") {
+    const hit = await checkPassword(String(b.password ?? ""));
+    if (hit?.role !== "owner") {
       await new Promise((r) => setTimeout(r, 1000));
       return NextResponse.json({ error: "รหัสเจ้าของไม่ถูกต้อง" }, { status: 401 });
     }
-    setSession("admin", "owner", 0.5);
+    setSession("admin", "owner", 0.5, hit.version);
     return NextResponse.json({ ok: true });
   }
-  if (!isOwner()) return no;
+  if (!(await currentAccess())?.owner) return no;
 
   const sb = db();
   switch (b.action) {

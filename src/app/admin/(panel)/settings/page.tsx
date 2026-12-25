@@ -1,6 +1,6 @@
 // src/app/admin/(panel)/settings/page.tsx
+import { allow } from "@/lib/access";
 import { db, getSettings } from "@/lib/db";
-import { getRole } from "@/lib/session";
 import { NOTIFY } from "@/lib/notify";
 import { saveNotifications, saveSettings } from "../../actions";
 
@@ -8,6 +8,7 @@ const box = "rounded-lg border border-slate-300 px-3 py-2 text-sm";
 const DAYS = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
 
 export default async function Settings({ searchParams }: { searchParams: { e?: string; ok?: string } }) {
+  const me = await allow("settings");
   const [settings, sites] = await Promise.all([
     getSettings(),
     db().from("sites").select("name,lat,lng,radius_m,active").then((r) => r.data ?? []),
@@ -34,7 +35,7 @@ export default async function Settings({ searchParams }: { searchParams: { e?: s
         <section className="space-y-2 border-t pt-4">
           <h2 className="font-bold">อีเมล HR</h2>
           <label className="block">อีเมล HR (รับใบลา + สรุปคนไม่ลงเวลา; หลายอีเมลคั่นด้วย ,)
-            <input name="hr_email" defaultValue={settings.hrEmail} placeholder="hr@example.com" className={`${box} mt-1 w-full`} />
+            <input name="hr_email" readOnly={!me.owner && me.role !== "hr"} defaultValue={settings.hrEmail} placeholder="hr@example.com" className={`${box} mt-1 w-full`} />
           </label>
         </section>
         <button className="rounded-lg bg-indigo-600 px-5 py-2.5 font-semibold text-white">บันทึกการตั้งค่า</button>
@@ -51,7 +52,7 @@ export default async function Settings({ searchParams }: { searchParams: { e?: s
           <fieldset key={g} className="space-y-1.5">
             <legend className="mb-1 text-xs font-semibold text-slate-500">{g}</legend>
             {NOTIFY.filter((n) => n.group === g).map((n) => {
-              const locked = "ownerOnly" in n && n.ownerOnly && getRole() !== "owner";
+              const locked = "ownerOnly" in n && n.ownerOnly && !me.owner;
               return (
                 <label key={n.key} className={`flex items-center gap-2 ${locked ? "text-slate-400" : ""}`}>
                   <input type="checkbox" name={n.key} defaultChecked={settings.notify[n.key]} disabled={locked} className="h-4 w-4" />

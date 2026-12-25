@@ -1,4 +1,5 @@
 // src/app/admin/(panel)/leaves/page.tsx
+import { allow } from "@/lib/access";
 import { db } from "@/lib/db";
 import { thDate } from "@/lib/time";
 import { STATUS_TH, LeaveStatus } from "@/lib/types";
@@ -22,6 +23,7 @@ function Balance({ q }: { q?: QuotaRow }) {
 }
 
 export default async function Leaves() {
+  await allow("leaves");
   const sel = "id,employee_id,leave_type,over_quota,start_date,days,reason,contact,status,dept,employees!inner(name)";
   const [pending, done, allTypes] = await Promise.all([
     db().from("leave_requests").select(sel).eq("employees.is_test", false).eq("employees.active", true).eq("status", "pending").order("start_date", { ascending: false }).limit(200),

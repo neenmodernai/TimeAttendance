@@ -1,5 +1,5 @@
 // src/app/admin/(panel)/export/route.ts
-import { isAdmin } from "@/lib/session";
+import { currentAccess } from "@/lib/access";
 import { periodReport, resolveRange } from "@/lib/report";
 import { hhmm, hrRows } from "@/lib/hr";
 import { getLeaveTypes } from "@/lib/quota";
@@ -9,7 +9,7 @@ const q = (v: string | number | null) => `"${String(v ?? "").replace(/"/g, '""')
 const p1 = (n: number | null) => (n === null ? "" : n.toFixed(1));
 
 export async function GET(req: Request) {
-  if (!isAdmin()) return new Response("unauthorized", { status: 401 });
+  if (!(await currentAccess())?.can("overview")) return new Response("unauthorized", { status: 401 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const r = resolveRange(sp);
   const [report, types] = await Promise.all([periodReport(r.start, r.end), getLeaveTypes(undefined, true)]);
